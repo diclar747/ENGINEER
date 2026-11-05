@@ -67,6 +67,11 @@ describe('precios', () => {
     expect(addPlanPeriod(new Date('2026-10-07T12:00:00Z'), 'ANNUAL').toISOString().slice(0, 10)).toBe('2027-10-07');
     expect(addPlanPeriod(new Date('2026-10-07T12:00:00Z'), 'MONTHLY').toISOString().slice(0, 10)).toBe('2026-11-07');
   });
+  it('con el alias apagado, Paraguay ofrece solo Bancard', () => {
+    const t = PaymentService.payBlock({ country: 'PARAGUAY', formattedAmount: 'Gs. 15.000', referenceCode: 'R', paymentLink: 'L', aliasInfo: '' });
+    expect(t).toMatch(/Bancard/);
+    expect(t).not.toMatch(/alias|transferencia|comprobante|tigo/i);
+  });
   it('el bloque de pago de Paraguay pide el comprobante', () => {
     const t = PaymentService.payBlock({ country: 'PARAGUAY', formattedAmount: 'Gs. 15.000', referenceCode: 'R', paymentLink: 'L', aliasInfo: 'ALIAS: 363220' });
     expect(t).toMatch(/comprobante/);

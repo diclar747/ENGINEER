@@ -94,8 +94,11 @@ export class AiPromptService {
         `PRECIOS ACTUALES Y EXACTOS (son los únicos válidos; ignorá cualquier otro precio que aparezca más arriba): ` +
         `Paraguay — ${fmtGs(p.PY.MONTHLY)} por mes, o ${fmtGs(p.PY.ANNUAL)} por 12 meses (plan anual: se pagan 10 meses). ` +
         `Brasil, resto de Sudamérica y EE.UU. — ${fmtUsd(p.USA.MONTHLY)} por mes, o ${fmtUsd(p.USA.ANNUAL)} por 12 meses. ` +
-        `Formas de pago en Paraguay: Bancard (tarjeta o QR, con el link que manda el bot) o transferencia al Alias ${m.py.alias}; ` +
-        `quien paga por alias manda la foto del comprobante por este chat. ` +
+        (m.py.aliasEnabled
+          ? `Formas de pago en Paraguay: Bancard (tarjeta o QR, con el link que manda el bot) o transferencia al Alias ${m.py.alias}; ` +
+            `quien paga por alias manda la foto del comprobante por este chat. `
+          : `Forma de pago en Paraguay: SOLO Bancard (tarjeta de crédito/débito o QR, con el link que manda el bot). ` +
+            `Por ahora NO se aceptan transferencias, alias ni Tigo Money: si preguntan, decí que el único medio es Bancard. `) +
         `No hay multas por atraso: si pasan 20 días del vencimiento sin pagar, la cuenta queda en espera (QR apagado, datos guardados) hasta que se pague. ` +
         `PROMO vigente: "traé un cliente y ganá 1 mes gratis" — el titular escribe PROMO y recibe su link de invitación.`;
       return `${base}\n\n${priceLine}`;

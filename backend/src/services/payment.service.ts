@@ -110,7 +110,7 @@ export class PaymentService {
    *   pay.usa.paypal · pay.usa.zelle · pay.usa.extra
    */
   public static async getPaymentMethods(): Promise<{
-    py: { bank: string; alias: string; tigo: string; extra: string };
+    py: { bank: string; alias: string; tigo: string; extra: string; aliasEnabled: boolean };
     br: { pix: string; extra: string };
     usa: { paypal: string; zelle: string; extra: string };
     adminWhatsapp: string[];
@@ -128,6 +128,9 @@ export class PaymentService {
         bank: s['pay.py.bank'] || c.paraguayBank,
         alias: s['pay.py.alias'] || c.paraguayAlias,
         tigo: s['pay.py.tigo'] || c.paraguayTigoWallet,
+        // Pago por alias/transferencia APAGADO por pedido del cliente (2026-11): en
+        // Paraguay el único medio es Bancard. Se reactiva con pay.py.alias_enabled = true.
+        aliasEnabled: String(s['pay.py.alias_enabled'] || process.env.PARAGUAY_ALIAS_ENABLED || '').toLowerCase() === 'true',
         extra: s['pay.py.extra'] || '',
       },
       br: {
@@ -185,6 +188,7 @@ export class PaymentService {
   private static async manualInstructions(country: CreateOrderParams['country'], referenceCode: string): Promise<string> {
     const m = await PaymentService.getPaymentMethods();
     if (country === 'PARAGUAY') {
+      if (!m.py.aliasEnabled) return '';
       return (
         `ALIAS: ${m.py.alias}\n` +
         (m.py.bank ? `BANCO: ${m.py.bank}\n` : '') +
@@ -275,9 +279,10 @@ export class PaymentService {
     if (order.country === 'PARAGUAY') {
       return (
         `💰 *Monto:* ${order.formattedAmount}\n\n` +
-        `💳 *Pagar con Bancard (tarjeta o QR):*\n${order.paymentLink}\n\n` +
-        `🏦 *O por transferencia al Alias:*\n${alias}\n\n` +
-        `📸 _Si pagás por alias, mandame acá la foto del comprobante y lo acreditamos._`
+        `💳 *Pagar con Bancard (tarjeta o QR):*\n${order.paymentLink}` +
+        (alias
+          ? `\n\n🏦 *O por transferencia al Alias:*\n${alias}\n\n📸 _Si pagás por alias, mandame acá la foto del comprobante y lo acreditamos._`
+          : `\n\n✅ _El pago se acredita solo, apenas Bancard lo aprueba._`)
       );
     }
     if (l === 'pt') {
@@ -406,7 +411,7 @@ export class PaymentService {
     let orderExpiry: Date | undefined = undefined;
 
     const methods = await PaymentService.getPaymentMethods();
-    aliasInfo = await PaymentService.manualInstructions(params.country, referenceCode);
+    aliasInfo = (await PaymentService.manualInstructions(params.country, referenceCode)) || undefined;
     if (isBR) {
       // Brasil cobra con Pix (Mercado Pago cuando PIX_PSP=mercadopago + token; si no, BR Code
       // estático válido). Genera el QR + "copia e cola" que muestra la página /checkout y el bot.
@@ -533,7 +538,8 @@ export class PaymentService {
       currency: order.currency,
       formattedAmount: isPY ? fmtGs(order.amount) : isUSD ? fmtUsd(order.amount) : `R$ ${order.amount.toFixed(2)}`,
       plan: order.subscription?.plan,
-      aliasInfo: order.aliasInfo,
+      // Con el alias apagado, una orden vieja que lo tenía guardado ya no lo muestra.
+      aliasInfo: isPY && !(await PaymentService.getPaymentMethods()).py.aliasEnabled ? null : order.aliasInfo,
       pixPayload: order.pixPayload,
       pixQrImage: order.pixQrImage,
       pixKey: config.payments.brasilPixKey,
@@ -563,7 +569,7 @@ export class PaymentService {
     const shopProcessId = Date.now().toString();
     const referenceCode = `BIO-APPT-${shopProcessId}-${Math.floor(1000 + Math.random() * 9000)}`;
     const checkoutLink = `${config.frontendUrl}/checkout?ref=${referenceCode}`;
-    const aliasInfo = await PaymentService.manualInstructions(country, referenceCode);
+    const aliasInfo = (await PaymentService.manualInstructions(country, referenceCode)) || undefined;
 
     let gateway: 'MERCADOPAGO' | 'PIX' | 'BANCARD' | 'BANK_TRANSFER' = 'BANK_TRANSFER';
     let paymentMethod = country === 'PARAGUAY' ? 'ALIAS / TRANSFERENCIA' : 'PAYPAL / ZELLE';

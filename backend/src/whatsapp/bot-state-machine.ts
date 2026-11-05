@@ -2130,13 +2130,16 @@ export class BotStateMachine {
             return { replyText: `✅ *¡Pago confirmado!* Tu Bio-Pass está activo. Te envío tu QR y el kit de stickers.` };
           }
 
+          const aliasOn = (await PaymentService.getPaymentMethods()).py.aliasEnabled || lastOrder.currency !== 'PYG';
           return {
             replyText:
               `⏳ *Todavía no veo tu pago acreditado.*\n\n` +
               `Si pagaste con *tarjeta/Bancard*, puede tardar 1–2 minutos: se activa solo.\n` +
               (lastOrder.proofAt
                 ? `🧾 Ya recibimos tu comprobante: lo estamos verificando y te avisamos por acá.`
-                : `Si pagaste por *alias / transferencia*, mandame acá la *foto del comprobante* y lo acreditamos.`) +
+                : aliasOn
+                  ? `Si pagaste por *alias / transferencia*, mandame acá la *foto del comprobante* y lo acreditamos.`
+                  : `Si todavía no pagaste, usá el link de Bancard de abajo.`) +
               `\n\n` +
               PaymentService.payBlock(
                 {
@@ -2149,7 +2152,7 @@ export class BotStateMachine {
                         : fmtUsd(lastOrder.amount),
                   referenceCode: lastOrder.referenceCode,
                   paymentLink: `${config.frontendUrl}/checkout?ref=${lastOrder.referenceCode}`,
-                  aliasInfo: lastOrder.aliasInfo,
+                  aliasInfo: aliasOn ? lastOrder.aliasInfo : null,
                   pixPayload: lastOrder.pixPayload,
                 },
                 lang
@@ -2158,11 +2161,13 @@ export class BotStateMachine {
         }
       }
 
+      const aliasOnW = (await PaymentService.getPaymentMethods()).py.aliasEnabled;
       return {
         replyText: tr(
           `⏳ *Tu registro está completo: solo falta el pago para activar tu Bio-Pass.*\n\n` +
-            `• Escribí *PAGAR* y te vuelvo a pasar los datos (Bancard o Alias).\n` +
-            `• Si ya pagaste por alias, mandame la *foto del comprobante*.\n` +
+            (aliasOnW
+              ? `• Escribí *PAGAR* y te vuelvo a pasar los datos (Bancard o Alias).\n• Si ya pagaste por alias, mandame la *foto del comprobante*.\n`
+              : `• Escribí *PAGAR* y te vuelvo a pasar el link de pago con Bancard (tarjeta o QR).\n`) +
             `• Para elegir otro plan, escribí *CAMBIAR PLAN*.`,
           `⏳ *Oguahẽ pago añoite.* Ehai *PAGAR* térã emondo comprobante ra'anga.`,
           `⏳ *Seu cadastro está completo: falta só o pagamento.*\n\n• Escreva *PAGAR* para receber os dados de novo.\n• Se já pagou por transferência, envie a *foto do comprovante*.`,

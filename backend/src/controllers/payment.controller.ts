@@ -83,7 +83,9 @@ export class PaymentController {
           annual: { name: 'Plan Anual', amount: p.PY.ANNUAL, formatted: gs(p.PY.ANNUAL) },
           fine: { name: 'Multa de Reactivación', amount: p.PY.FINE, formatted: gs(p.PY.FINE) },
         },
-        methods: ['Bancard · Tarjeta de crédito / débito / QR', `Transferencia al Alias ${methods.py.alias}`],
+        methods: methods.py.aliasEnabled
+          ? ['Bancard · Tarjeta de crédito / débito / QR', `Transferencia al Alias ${methods.py.alias}`]
+          : ['Bancard · Tarjeta de crédito / débito / QR'],
       },
       brasil: {
         currency: 'BRL',
