@@ -54,6 +54,10 @@ export const Payments: React.FC = () => {
   const cc = country === 'PARAGUAY' ? pricing?.paraguay : country === 'USA' ? pricing?.usa : pricing?.brasil;
   const isPY = country === 'PARAGUAY';
   const isUSA = country === 'USA';
+  // Alias de Paraguay solo si el backend lo ofrece (ajuste pay.py.alias_enabled).
+  const pyAlias = ((pricing?.paraguay?.methods || []) as string[])
+    .map((m) => /Alias\s+(\S+)/i.exec(m)?.[1])
+    .find(Boolean);
   const fb = isPY
     ? { annual: 'Gs. 150.000', monthly: 'Gs. 15.000', methods: ['Bancard · Tarjeta de crédito / débito / QR'] }
     : isUSA
@@ -75,7 +79,7 @@ export const Payments: React.FC = () => {
           <span>Suscripción y Pagos Bio-Pass</span>
         </h1>
         <p className="text-xs sm:text-sm text-fg-muted mt-1">
-          Paraguay: Bancard (tarjeta o QR). Brasil: Pix (QR). Resto de Sudamérica y EE.UU.: en dólares.
+          Paraguay: Bancard (tarjeta o QR){pyAlias ? ` o transferencia al Alias ${pyAlias}` : ''}. Brasil: Pix (QR). Resto de Sudamérica y EE.UU.: en dólares.
         </p>
       </div>
 

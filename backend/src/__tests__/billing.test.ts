@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../database/prisma', () => ({ prisma: {} }));
+const settingsRows: { key: string; value: string }[] = [];
+vi.mock('../database/prisma', () => ({ prisma: { appSetting: { findMany: async () => settingsRows } } }));
 vi.mock('../whatsapp/baileys.client', () => ({ whatsappBot: { sendMessage: vi.fn(), getStatus: () => ({ connected: false }) } }));
 
 import { stageFor, daysUntilExpiry, CronService } from '../services/cron.service';
@@ -101,5 +102,23 @@ describe('frases del bot', () => {
     expect(ReferralService.findCode('Hola! Quiero mi Bio-Pass. Me invitaron con el código BP-K7M2Q')).toBe('BP-K7M2Q');
     expect(ReferralService.findCode('codigo bp k7m2q')).toBe('BP-K7M2Q');
     expect(ReferralService.findCode('hola quiero registrarme')).toBeNull();
+  });
+});
+
+describe('medios de pago de Paraguay', () => {
+  it('alias prendido y banco/Tigo cargados vacíos → aviso solo con ALIAS 363220 y Bancard', async () => {
+    settingsRows.splice(0, settingsRows.length,
+      { key: 'pay.py.alias', value: '363220' },
+      { key: 'pay.py.alias_enabled', value: 'true' },
+      { key: 'pay.py.bank', value: '' },
+      { key: 'pay.py.tigo', value: '' });
+    const m = await PaymentService.getPaymentMethods();
+    expect(m.py).toMatchObject({ alias: '363220', aliasEnabled: true, bank: '', tigo: '' });
+    const info = await (PaymentService as any).manualInstructions('PARAGUAY', 'BIO-9');
+    expect(info).toBe('ALIAS: 363220\nREF: BIO-9');
+    const t = PaymentService.payBlock({ country: 'PARAGUAY', formattedAmount: 'Gs. 15.000', referenceCode: 'BIO-9', paymentLink: 'L', aliasInfo: info });
+    expect(t).toContain('363220');
+    expect(t).toContain('Bancard');
+    expect(t).not.toMatch(/TIGO|BANCO:/i);
   });
 });

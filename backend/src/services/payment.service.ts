@@ -125,11 +125,13 @@ export class PaymentService {
     }
     return {
       py: {
-        bank: s['pay.py.bank'] || c.paraguayBank,
+        // Un ajuste cargado VACÍO en el panel gana sobre el env: así se puede ocultar el
+        // banco o el Tigo Money que vengan del despliegue y mostrar solo el alias.
+        bank: 'pay.py.bank' in s ? s['pay.py.bank'].trim() : c.paraguayBank,
         alias: s['pay.py.alias'] || c.paraguayAlias,
-        tigo: s['pay.py.tigo'] || c.paraguayTigoWallet,
-        // Pago por alias/transferencia APAGADO por pedido del cliente (2026-11): en
-        // Paraguay el único medio es Bancard. Se reactiva con pay.py.alias_enabled = true.
+        tigo: 'pay.py.tigo' in s ? s['pay.py.tigo'].trim() : c.paraguayTigoWallet,
+        // Pago por alias/transferencia: se prende/apaga con pay.py.alias_enabled = true/false
+        // (apagado 2026-11-05, vuelto a prender 2026-11-10 con el alias 363220).
         aliasEnabled: String(s['pay.py.alias_enabled'] || process.env.PARAGUAY_ALIAS_ENABLED || '').toLowerCase() === 'true',
         extra: s['pay.py.extra'] || '',
       },
