@@ -490,6 +490,14 @@ export class BaileysClient {
             continue; // ya atendido (replay del mismo mensaje)
           }
 
+          if (msg.key.fromMe && this.isSelfPaymentOk(msg)) {
+            // Única excepción a "ignorar lo propio": el encargado de cobranzas usa el
+            // MISMO teléfono del bot y confirma un pago por alias escribiendo
+            // "OK BIO-…" en su chat consigo mismo (ahí le llega el comprobante).
+            this.enqueueForChat(msg.key.remoteJid || '', () => this.handleSelfPaymentOk(msg));
+            continue;
+          }
+
           if (msg.key.fromMe) {
             // Messages sent FROM the bot's own linked account (e.g. testing by writing
             // to yourself from the same phone the bot is paired to) are ignored on
@@ -535,6 +543,42 @@ export class BaileysClient {
     } catch (err) {
       console.error('❌ [WHATSAPP BOT] Error initializing Baileys socket:', err);
       this.isConnecting = false;
+    }
+  }
+
+  /** Confirmación exacta de pago ("OK BIO-123-456"), nada más en el mensaje. */
+  static readonly SELF_OK_RE = /^\s*(ok|confirmar|confirmo|confirmado|pagado|acreditar|acreditado|aprobar)\s+BIO-\d+-\d+\s*$/i;
+
+  /**
+   * ¿Es un "OK BIO-…" tecleado en el chat del bot CONSIGO MISMO? Los avisos que manda
+   * el bot nunca calzan (son de varias líneas), así que no puede auto-confirmarse.
+   */
+  private isSelfPaymentOk(msg: proto.IWebMessageInfo): boolean {
+    const content = normalizeMessageContent(msg.message) || msg.message || undefined;
+    const txt = String(content?.conversation || content?.extendedTextMessage?.text || '');
+    if (!BaileysClient.SELF_OK_RE.test(txt)) return false;
+    const me: any = this.sock?.user;
+    const mine = [me?.id, me?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]);
+    const chat = (msg.key.remoteJid || '').split('@')[0].split(':')[0];
+    return !msg.key.participant && mine.includes(chat);
+  }
+
+  private async handleSelfPaymentOk(msg: proto.IWebMessageInfo): Promise<void> {
+    const remoteJid = msg.key.remoteJid || '';
+    const content = normalizeMessageContent(msg.message) || msg.message || undefined;
+    const body = String(content?.conversation || content?.extendedTextMessage?.text || '').trim();
+    const own = this.botNumber();
+    const { PaymentService } = await import('../services/payment.service');
+    const { adminWhatsapp } = await PaymentService.getPaymentMethods();
+    // Solo si el número del bot está cargado como cobranzas; si no, se ignora como siempre
+    // (y nunca se le arma una cuenta de titular al propio bot).
+    if (!adminWhatsapp.includes(own)) return;
+    console.log(`[WHATSAPP BOT] Confirmación de pago desde el chat propio: ${JSON.stringify(body)}`);
+    try {
+      const response = await BotStateMachine.handleMessage({ from: own, body, channel: 'whatsapp' });
+      if (response?.replyText) await this.sendMessage(remoteJid, response.replyText);
+    } catch (e: any) {
+      console.error('[WHATSAPP BOT] Error confirmando pago desde el chat propio:', e?.message || e);
     }
   }
 
