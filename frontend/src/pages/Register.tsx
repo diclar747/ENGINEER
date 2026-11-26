@@ -16,6 +16,7 @@ import {
 import { API_BASE_URL } from '../utils/api';
 import { renderFormattedText } from '../utils/textFormat';
 import { VoiceAgent } from '../components/VoiceAgent';
+import { useLang, LangSwitcher, currentLang } from '../i18n';
 
 interface Msg {
   id: string;
@@ -25,16 +26,18 @@ interface Msg {
   fileName?: string;
 }
 
-const STEPS: { keys: string[]; label: string }[] = [
-  { keys: ['STEP1_WELCOME', 'UNREGISTERED'], label: 'Idioma' },
-  { keys: ['STEP2_DOCUMENT', 'STEP2_CONFIRM_CI'], label: 'Identidad' },
-  { keys: ['STEP3_CONTACT'], label: 'Contacto de emergencia' },
-  { keys: ['STEP4_ADDRESS'], label: 'Domicilio' },
-  { keys: ['STEP5_EMAIL'], label: 'Correo' },
-  { keys: ['STEP6_CONDITIONS'], label: 'Datos médicos' },
-  { keys: ['STEP7_PIN'], label: 'PIN de seguridad' },
-  { keys: ['STEP8_PAYMENT'], label: 'Plan y pago' },
-  { keys: ['AWAITING_PAYMENT_CONFIRMATION'], label: 'Confirmación de pago' },
+type TFn = (es: string, pt: string, en: string) => string;
+
+const STEPS: { keys: string[]; label: (t: TFn) => string }[] = [
+  { keys: ['STEP1_WELCOME', 'UNREGISTERED'], label: (t) => t('Idioma', 'Idioma', 'Language') },
+  { keys: ['STEP2_DOCUMENT', 'STEP2_CONFIRM_CI'], label: (t) => t('Identidad', 'Identidade', 'Identity') },
+  { keys: ['STEP3_CONTACT'], label: (t) => t('Contacto de emergencia', 'Contato de emergência', 'Emergency contact') },
+  { keys: ['STEP4_ADDRESS'], label: (t) => t('Domicilio', 'Endereço', 'Address') },
+  { keys: ['STEP5_EMAIL'], label: (t) => t('Correo', 'E-mail', 'Email') },
+  { keys: ['STEP6_CONDITIONS'], label: (t) => t('Datos médicos', 'Dados médicos', 'Medical data') },
+  { keys: ['STEP7_PIN'], label: (t) => t('PIN de seguridad', 'PIN de segurança', 'Security PIN') },
+  { keys: ['STEP8_PAYMENT'], label: (t) => t('Plan y pago', 'Plano e pagamento', 'Plan and payment') },
+  { keys: ['AWAITING_PAYMENT_CONFIRMATION'], label: (t) => t('Confirmación de pago', 'Confirmação de pagamento', 'Payment confirmation') },
 ];
 
 const stepIndex = (state: string) => {
@@ -59,6 +62,7 @@ function knownPhone(): string {
 
 export const Register: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useLang();
   const [phone, setPhone] = useState(knownPhone);
   const [started, setStarted] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -106,12 +110,12 @@ export const Register: React.FC = () => {
         fd.append('phoneNumber', phone.replace(/[^0-9]/g, ''));
         fd.append('message', message);
         if (file) fd.append('media', file, file.name);
-        const { data } = await axios.post(`${API_BASE_URL}/auth/register-step`, fd);
+        const { data } = await axios.post(`${API_BASE_URL}/auth/register-step`, fd, { headers: { 'X-Lang': currentLang() } });
         // Nota de voz: reemplaza el "🎤 Nota de voz…" provisorio por lo que el
         // servidor transcribió, para que confirme que se entendió bien.
         if (replaceId) {
           setMessages((p) =>
-            p.map((m) => (m.id === replaceId ? { ...m, text: data.transcript ? `🎤 "${data.transcript}"` : '🎤 Nota de voz' } : m))
+            p.map((m) => (m.id === replaceId ? { ...m, text: data.transcript ? `🎤 "${data.transcript}"` : t('🎤 Nota de voz', '🎤 Mensagem de voz', '🎤 Voice note') } : m))
           );
         }
         setMessages((p) => [
@@ -136,14 +140,14 @@ export const Register: React.FC = () => {
           {
             id: `e-${Date.now()}`,
             who: 'bot',
-            text: err?.response?.data?.error || '⚠️ Error de conexión. Probá de nuevo.',
+            text: err?.response?.data?.error || t('⚠️ Error de conexión. Probá de nuevo.', '⚠️ Erro de conexão. Tente de novo.', '⚠️ Connection error. Please try again.'),
           },
         ]);
       } finally {
         setBusy(false);
       }
     },
-    [phone],
+    [phone, t],
   );
 
   const begin = async (e: React.FormEvent) => {
@@ -203,7 +207,7 @@ export const Register: React.FC = () => {
 
   const sendAudio = async (file: File) => {
     const id = `m-${Date.now()}`;
-    setMessages((p) => [...p, { id, who: 'me', text: '🎤 Nota de voz…' }]);
+    setMessages((p) => [...p, { id, who: 'me', text: t('🎤 Nota de voz…', '🎤 Mensagem de voz…', '🎤 Voice note…') }]);
     await post('', file, id);
   };
 
@@ -212,7 +216,7 @@ export const Register: React.FC = () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setMessages((p) => [
         ...p,
-        { id: `e-${Date.now()}`, who: 'bot', text: '⚠️ Tu navegador no permite grabar audio acá. Escribí tu respuesta.' },
+        { id: `e-${Date.now()}`, who: 'bot', text: t('⚠️ Tu navegador no permite grabar audio acá. Escribí tu respuesta.', '⚠️ Seu navegador não permite gravar áudio aqui. Digite sua resposta.', '⚠️ Your browser can\'t record audio here. Please type your answer.') },
       ]);
       return;
     }
@@ -246,7 +250,7 @@ export const Register: React.FC = () => {
     } catch {
       setMessages((p) => [
         ...p,
-        { id: `e-${Date.now()}`, who: 'bot', text: '⚠️ No pude acceder al micrófono. Revisá los permisos del navegador.' },
+        { id: `e-${Date.now()}`, who: 'bot', text: t('⚠️ No pude acceder al micrófono. Revisá los permisos del navegador.', '⚠️ Não consegui acessar o microfone. Verifique as permissões do navegador.', '⚠️ I couldn\'t access the microphone. Check your browser permissions.') },
       ]);
     }
   };
@@ -310,7 +314,7 @@ export const Register: React.FC = () => {
           <button
             onClick={() => (started ? window.location.reload() : navigate(isLoggedIn ? '/dashboard' : '/login'))}
             className="p-1.5 -ml-1 rounded-full hover:bg-muted text-fg-soft shrink-0"
-            aria-label="Volver"
+            aria-label={t('Volver', 'Voltar', 'Back')}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -321,20 +325,21 @@ export const Register: React.FC = () => {
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-[15px] font-bold leading-tight truncate">
-              {returningMember || isLoggedIn ? 'Asistente Bio-Pass' : 'Crear mi Bio-Pass'}
+              {returningMember || isLoggedIn ? t('Asistente Bio-Pass', 'Assistente Bio-Pass', 'Bio-Pass Assistant') : t('Crear mi Bio-Pass', 'Criar meu Bio-Pass', 'Create my Bio-Pass')}
             </h1>
             <p className="text-[11px] text-fg-muted leading-tight">
               {done
-                  ? '¡Registro completo!'
+                  ? t('¡Registro completo!', 'Cadastro concluído!', 'Registration complete!')
                   : returningMember
-                    ? 'Ya sos socio activo — preguntame lo que necesites'
+                    ? t('Ya sos socio activo — preguntame lo que necesites', 'Você já é membro ativo — pergunte o que precisar', 'You\'re already an active member — ask me anything you need')
                     : isLoggedIn && !started
-                      ? 'Un momento, abriendo tu asistente…'
+                      ? t('Un momento, abriendo tu asistente…', 'Um momento, abrindo seu assistente…', 'One moment, opening your assistant…')
                       : started && !isLoggedIn
-                        ? `Paso ${Math.min(idx + 1, STEPS.length)}/${STEPS.length} · ${STEPS[Math.min(idx, STEPS.length - 1)].label}`
-                        : 'Tu asistente de salud — te ayudo a registrarte o con lo que necesites'}
+                        ? `${t('Paso', 'Passo', 'Step')} ${Math.min(idx + 1, STEPS.length)}/${STEPS.length} · ${STEPS[Math.min(idx, STEPS.length - 1)].label(t)}`
+                        : t('Tu asistente de salud — te ayudo a registrarte o con lo que necesites', 'Seu assistente de saúde — te ajudo a se cadastrar ou com o que precisar', 'Your health assistant — I\'ll help you sign up or with whatever you need')}
             </p>
           </div>
+          <LangSwitcher className="shrink-0" />
         </div>
         {started && !returningMember && (
           <div className="h-1 bg-muted">
@@ -356,14 +361,14 @@ export const Register: React.FC = () => {
                   <HeartPulse className="w-8 h-8 text-teal-500" />
                 </div>
               </div>
-              <h2 className="text-xl font-black tracking-tight">Empecemos</h2>
+              <h2 className="text-xl font-black tracking-tight">{t('Empecemos', 'Vamos começar', 'Let\'s get started')}</h2>
               <p className="text-xs text-fg-muted mt-1">
-                Tu número va a ser tu usuario para entrar, junto al PIN que elijas ahora.
+                {t('Tu número va a ser tu usuario para entrar, junto al PIN que elijas ahora.', 'Seu número será seu usuário para entrar, junto com o PIN que você escolher agora.', 'Your number will be your username to log in, together with the PIN you choose now.')}
               </p>
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-fg-soft mb-1.5">
-                Número de celular (WhatsApp)
+                {t('Número de celular (WhatsApp)', 'Número de celular (WhatsApp)', 'Mobile number (WhatsApp)')}
               </label>
               <input
                 type="tel"
@@ -374,20 +379,20 @@ export const Register: React.FC = () => {
                 placeholder="595981123456"
                 className="w-full px-4 py-3.5 bg-panel border border-line rounded-2xl text-base font-mono text-fg placeholder-fg-muted focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all"
               />
-              <p className="mt-1.5 text-[11px] text-fg-muted">Formato internacional (Paraguay: 595…, Brasil: 55…).</p>
+              <p className="mt-1.5 text-[11px] text-fg-muted">{t('Formato internacional (Paraguay: 595…, Brasil: 55…).', 'Formato internacional (Paraguai: 595…, Brasil: 55…).', 'International format (Paraguay: 595…, Brazil: 55…).')}</p>
             </div>
             <button
               type="submit"
               disabled={phone.replace(/[^0-9]/g, '').length < 7}
               className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-black text-sm shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              Empezar registro <ArrowRight className="w-4 h-4" />
+              {t('Empezar registro', 'Começar cadastro', 'Start sign-up')} <ArrowRight className="w-4 h-4" />
             </button>
             {!isLoggedIn && (
               <p className="text-center text-[11px] text-fg-muted">
-                ¿Ya tenés cuenta?{' '}
+                {t('¿Ya tenés cuenta?', 'Já tem conta?', 'Already have an account?')}{' '}
                 <button type="button" onClick={() => navigate('/login')} className="text-teal-600 dark:text-teal-300 font-semibold">
-                  Iniciar sesión
+                  {t('Iniciar sesión', 'Entrar', 'Log in')}
                 </button>
               </p>
             )}
@@ -399,14 +404,14 @@ export const Register: React.FC = () => {
             <div className="shrink-0 px-3.5 py-2 bg-teal-500/10 border-b border-teal-500/20 text-[11px] text-fg-soft flex items-center justify-between gap-2">
               <span>
                 {isLoggedIn
-                  ? 'Ya sos socio activo — para pagos, descargas e historial completo, andá a tu panel.'
-                  : 'Ya tenés una cuenta activa — para gestionarla completa (pagos, descargas, historial), entrá a tu panel.'}
+                  ? t('Ya sos socio activo — para pagos, descargas e historial completo, andá a tu panel.', 'Você já é membro ativo — para pagamentos, downloads e histórico completo, vá ao seu painel.', 'You\'re already an active member — for payments, downloads and full history, go to your dashboard.')
+                  : t('Ya tenés una cuenta activa — para gestionarla completa (pagos, descargas, historial), entrá a tu panel.', 'Você já tem uma conta ativa — para gerenciá-la por completo (pagamentos, downloads, histórico), entre no seu painel.', 'You already have an active account — to fully manage it (payments, downloads, history), log in to your dashboard.')}
               </span>
               <button
                 onClick={() => navigate(isLoggedIn ? '/dashboard' : '/login')}
                 className="shrink-0 font-bold text-teal-600 dark:text-teal-300 whitespace-nowrap"
               >
-                {isLoggedIn ? 'Ir a mi panel' : 'Iniciar sesión'}
+                {isLoggedIn ? t('Ir a mi panel', 'Ir ao meu painel', 'Go to my dashboard') : t('Iniciar sesión', 'Entrar', 'Log in')}
               </button>
             </div>
           )}
@@ -433,7 +438,7 @@ export const Register: React.FC = () => {
             {busy && (
               <div className="flex justify-start">
                 <div className="bg-card border border-line text-fg-muted rounded-2xl rounded-bl-md px-4 py-2.5 text-sm flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" /> procesando…
+                  <Loader2 className="w-4 h-4 animate-spin" /> {t('procesando…', 'processando…', 'processing…')}
                 </div>
               </div>
             )}
@@ -445,13 +450,13 @@ export const Register: React.FC = () => {
               style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
               <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-300 font-bold text-sm mb-2.5">
-                <CheckCircle2 className="w-5 h-5" /> ¡Tu Bio-Pass está activo!
+                <CheckCircle2 className="w-5 h-5" /> {t('¡Tu Bio-Pass está activo!', 'Seu Bio-Pass está ativo!', 'Your Bio-Pass is active!')}
               </div>
               <button
                 onClick={() => navigate('/login')}
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 text-white font-black text-sm flex items-center justify-center gap-2"
               >
-                Ir a iniciar sesión <ArrowRight className="w-4 h-4" />
+                {t('Ir a iniciar sesión', 'Ir para o login', 'Go to log in')} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           ) : (
@@ -468,7 +473,7 @@ export const Register: React.FC = () => {
                     {String(Math.floor(recordSecs / 60)).padStart(2, '0')}:{String(recordSecs % 60).padStart(2, '0')}
                   </div>
                   <div className={`text-xs font-semibold ${willCancel ? 'text-rose-600 dark:text-rose-400' : 'text-fg-muted'}`}>
-                    {willCancel ? '❌ Soltá para cancelar' : '⟵ Deslizá para cancelar'}
+                    {willCancel ? t('❌ Soltá para cancelar', '❌ Solte para cancelar', '❌ Release to cancel') : t('⟵ Deslizá para cancelar', '⟵ Deslize para cancelar', '⟵ Slide to cancel')}
                   </div>
                 </div>
               )}
@@ -481,7 +486,7 @@ export const Register: React.FC = () => {
                       <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center text-lg">📎</div>
                     )}
                     <span className="text-xs text-fg-soft flex-1 truncate">{staged.file.name}</span>
-                    <button onClick={() => setStaged(null)} className="p-1.5 hover:bg-muted rounded-full" aria-label="Quitar">
+                    <button onClick={() => setStaged(null)} className="p-1.5 hover:bg-muted rounded-full" aria-label={t('Quitar', 'Remover', 'Remove')}>
                       <X className="w-4 h-4 text-fg-muted" />
                     </button>
                   </div>
@@ -495,7 +500,7 @@ export const Register: React.FC = () => {
                   }}
                   disabled={busy || recording}
                   className="w-10 h-10 rounded-full hover:bg-muted flex items-center justify-center shrink-0 text-fg-muted disabled:opacity-40"
-                  aria-label="Adjuntar archivo"
+                  aria-label={t('Adjuntar archivo', 'Anexar arquivo', 'Attach file')}
                 >
                   <Paperclip className="w-5 h-5" />
                 </button>
@@ -506,7 +511,7 @@ export const Register: React.FC = () => {
                   }}
                   disabled={busy || recording}
                   className="w-10 h-10 rounded-full hover:bg-muted flex items-center justify-center shrink-0 text-fg-muted disabled:opacity-40"
-                  aria-label="Cámara"
+                  aria-label={t('Cámara', 'Câmera', 'Camera')}
                 >
                   <Camera className="w-5 h-5" />
                 </button>
@@ -521,7 +526,7 @@ export const Register: React.FC = () => {
                   }}
                   disabled={recording}
                   rows={1}
-                  placeholder={recording ? '' : 'Escribí tu respuesta…'}
+                  placeholder={recording ? '' : t('Escribí tu respuesta…', 'Digite sua resposta…', 'Type your answer…')}
                   className="flex-1 min-w-0 resize-none bg-panel border border-line rounded-3xl px-4 py-2.5 text-base text-fg placeholder-fg-muted outline-none focus:border-teal-500 max-h-28 disabled:opacity-60"
                 />
                 {/* Como en WhatsApp: este botón es Enviar si hay texto/archivo listo, o
@@ -531,7 +536,7 @@ export const Register: React.FC = () => {
                     onClick={send}
                     disabled={busy}
                     className="w-10 h-10 rounded-full bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white flex items-center justify-center shrink-0"
-                    aria-label="Enviar"
+                    aria-label={t('Enviar', 'Enviar', 'Send')}
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -545,7 +550,7 @@ export const Register: React.FC = () => {
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white shadow-sm transition-all touch-none select-none disabled:opacity-40 ${
                       recording ? (willCancel ? 'bg-rose-500 scale-95' : 'bg-teal-600 scale-125') : 'bg-teal-600 hover:bg-teal-500'
                     }`}
-                    aria-label="Mantené presionado para grabar, soltá para enviar"
+                    aria-label={t('Mantené presionado para grabar, soltá para enviar', 'Mantenha pressionado para gravar, solte para enviar', 'Hold to record, release to send')}
                   >
                     <Mic className="w-4 h-4" />
                   </button>

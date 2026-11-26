@@ -10,6 +10,7 @@ import { VoiceAgent } from './components/VoiceAgent';
 import { Landing } from './pages/Landing';
 import { FeedbackProvider } from './components/ui/Feedback';
 import { clearSessionPin } from './utils/pinSession';
+import { useLang, LangSwitcher } from './i18n';
 
 const Login = React.lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
 const Register = React.lazy(() => import('./pages/Register').then((m) => ({ default: m.Register })));
@@ -38,7 +39,9 @@ const RequireAuth: React.FC = () => {
 };
 
 /** Shell mínimo (top-nav) para páginas públicas: /login, /checkout. */
-const AppLayout: React.FC = () => (
+const AppLayout: React.FC = () => {
+  const { t } = useLang();
+  return (
   <div className="min-h-screen flex flex-col bg-app">
     <Navbar />
     <main className="flex-1">
@@ -47,7 +50,7 @@ const AppLayout: React.FC = () => (
     <PwaInstallPrompt />
     <footer className="border-t border-line/80 py-6 px-4 text-center text-[11px] text-fg-muted space-y-1.5">
       <p>
-        ¿Necesitás ayuda? Soporte:{' '}
+        {t('¿Necesitás ayuda? Soporte:', 'Precisa de ajuda? Suporte:', 'Need help? Support:')}{' '}
         <a href={supportMailto()} className="font-semibold text-teal-700 dark:text-teal-400 hover:underline break-all">
           {SUPPORT_EMAIL}
         </a>
@@ -55,24 +58,28 @@ const AppLayout: React.FC = () => (
       <p>Doorway Cortex Bio-Pass · Zero-Knowledge Health Passport · AES-256-GCM</p>
     </footer>
   </div>
-);
+  );
+};
 
-const USER_NAV = [
-  { id: 'dashboard', label: 'Mi Pasaporte', icon: <HeartPulse className="w-[18px] h-[18px]" />, path: '/dashboard' },
-  { id: 'stickers', label: 'Kit & QR', icon: <QrCode className="w-[18px] h-[18px]" />, path: '/stickers' },
-  { id: 'export', label: 'Exportar historial', icon: <Download className="w-[18px] h-[18px]" />, path: '/export' },
-  { id: 'payments', label: 'Pagos', icon: <CreditCard className="w-[18px] h-[18px]" />, path: '/payments' },
-  { id: 'audit-logs', label: 'Auditoría', icon: <Lock className="w-[18px] h-[18px]" />, path: '/audit-logs' },
-  { id: 'settings', label: 'Configuración', icon: <SettingsIcon className="w-[18px] h-[18px]" />, path: '/settings' },
+type TFn = (es: string, pt: string, en: string) => string;
+const userNav = (t: TFn) => [
+  { id: 'dashboard', label: t('Mi Pasaporte', 'Meu Passaporte', 'My Passport'), icon: <HeartPulse className="w-[18px] h-[18px]" />, path: '/dashboard' },
+  { id: 'stickers', label: t('Kit & QR', 'Kit & QR', 'Kit & QR'), icon: <QrCode className="w-[18px] h-[18px]" />, path: '/stickers' },
+  { id: 'export', label: t('Exportar historial', 'Exportar histórico', 'Export history'), icon: <Download className="w-[18px] h-[18px]" />, path: '/export' },
+  { id: 'payments', label: t('Pagos', 'Pagamentos', 'Payments'), icon: <CreditCard className="w-[18px] h-[18px]" />, path: '/payments' },
+  { id: 'audit-logs', label: t('Auditoría', 'Auditoria', 'Audit log'), icon: <Lock className="w-[18px] h-[18px]" />, path: '/audit-logs' },
+  { id: 'settings', label: t('Configuración', 'Configurações', 'Settings'), icon: <SettingsIcon className="w-[18px] h-[18px]" />, path: '/settings' },
   // Mismo asistente público (/registro) — un socio logueado también puede
   // preguntarle algo al bot desde acá, no solo desde afuera sin cuenta.
-  { id: 'bot', label: 'Asistente Bot', icon: <Bot className="w-[18px] h-[18px]" />, path: '/registro' },
+  { id: 'bot', label: t('Asistente Bot', 'Assistente Bot', 'Bot Assistant'), icon: <Bot className="w-[18px] h-[18px]" />, path: '/registro' },
 ];
 
 /** Shell con barra lateral para el área autenticada del titular. */
 const UserShell: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useLang();
+  const USER_NAV = userNav(t);
   const logout = () => {
     localStorage.removeItem('biopass_token');
     localStorage.removeItem('biopass_user');
@@ -85,16 +92,17 @@ const UserShell: React.FC = () => {
       brand={<><HeartPulse className="w-6 h-6 text-white shrink-0" /><span className="font-black text-white text-base">Bio-Pass</span></>}
       nav={[
         ...USER_NAV.map((n) => ({ id: n.id, label: n.label, icon: n.icon, active: active?.id === n.id, onClick: () => navigate(n.path) })),
-        { id: 'support', label: 'Soporte', icon: <LifeBuoy className="w-[18px] h-[18px]" />, href: supportMailto('Soporte Bio-Pass') },
+        { id: 'support', label: t('Soporte', 'Suporte', 'Support'), icon: <LifeBuoy className="w-[18px] h-[18px]" />, href: supportMailto('Soporte Bio-Pass') },
       ]}
       fab={<HeartPulse className="w-6 h-6" />}
-      title={active?.label || 'Mi Pasaporte'}
-      subtitle="Pasaporte médico inteligente"
+      title={active?.label || t('Mi Pasaporte', 'Meu Passaporte', 'My Passport')}
+      subtitle={t('Pasaporte médico inteligente', 'Passaporte médico inteligente', 'Smart medical passport')}
       headerRight={
         <>
+          <LangSwitcher />
           <ThemeToggle />
           <button onClick={logout} className="flex items-center gap-1.5 text-xs font-bold text-fg-muted hover:text-fg px-2.5 py-1.5 rounded-lg hover:bg-muted">
-            <LogOut className="w-4 h-4" /><span className="hidden sm:inline">Salir</span>
+            <LogOut className="w-4 h-4" /><span className="hidden sm:inline">{t('Salir', 'Sair', 'Log out')}</span>
           </button>
         </>
       }
@@ -102,7 +110,7 @@ const UserShell: React.FC = () => {
         // Mismo pie en la barra lateral (degradado, desktop) y en el menú del celular
         // (fondo claro): el texto blanco solo en lg+, si no quedaba invisible en el celular.
         <button onClick={logout} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold text-fg-soft hover:bg-muted lg:text-white/80 lg:hover:bg-white/10 lg:hover:text-white transition-colors">
-          <LogOut className="w-4 h-4" /> Cerrar sesión
+          <LogOut className="w-4 h-4" /> {t('Cerrar sesión', 'Encerrar sessão', 'Log out')}
         </button>
       }
     >
@@ -114,9 +122,10 @@ const UserShell: React.FC = () => {
 };
 
 const App: React.FC = () => {
+  const { t } = useLang();
   return (
     <FeedbackProvider>
-      <React.Suspense fallback={<div className="min-h-screen bg-app flex items-center justify-center" role="status" aria-label="Cargando página"><HeartPulse className="w-8 h-8 text-teal-600 animate-pulse" /></div>}>
+      <React.Suspense fallback={<div className="min-h-screen bg-app flex items-center justify-center" role="status" aria-label={t('Cargando página', 'Carregando página', 'Loading page')}><HeartPulse className="w-8 h-8 text-teal-600 animate-pulse" /></div>}>
       <Routes>
         {/* Public emergency card — full screen, no chrome */}
         <Route path="/e/:token" element={<EmergencyView />} />

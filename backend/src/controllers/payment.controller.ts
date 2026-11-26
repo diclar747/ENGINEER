@@ -6,6 +6,7 @@ import { BancardService } from '../services/bancard.service';
 import { PixService } from '../services/pix.service';
 import { prisma } from '../database/prisma';
 import { config } from '../config';
+import { T } from '../config/i18n';
 
 /** Todos los shop_process_id de una orden Bancard (lista + gatewayRef actual), sin repetir. */
 function bancardIds(order: { gatewayRef: string | null; bancardProcessIds: string | null }): string[] {
@@ -47,14 +48,14 @@ export class PaymentController {
     const userId = req.user?.userId || req.body.userId;
     const { plan, country, isFine } = req.body;
     if (!userId || !plan || !country) {
-      res.status(400).json({ error: 'Faltan parámetros requeridos (userId, plan, country)' });
+      res.status(400).json({ error: T('Faltan parámetros requeridos (userId, plan, country)', 'Faltam parâmetros obrigatórios (userId, plan, country)', 'Missing required parameters (userId, plan, country)') });
       return;
     }
     try {
       const order = await PaymentService.createPaymentOrder({ userId, plan, country, isFine });
       res.json(order);
     } catch (err: any) {
-      res.status(500).json({ error: 'Error generando orden de pago', details: err.message });
+      res.status(500).json({ error: T('Error generando orden de pago', 'Erro ao gerar a ordem de pagamento', 'Error creating the payment order'), details: err.message });
     }
   }
 
@@ -62,7 +63,7 @@ export class PaymentController {
   public static async getOrder(req: Request, res: Response): Promise<void> {
     const order = await PaymentService.getOrderPublic(req.params.ref);
     if (!order) {
-      res.status(404).json({ error: 'Orden no encontrada' });
+      res.status(404).json({ error: T('Orden no encontrada', 'Ordem não encontrada', 'Order not found') });
       return;
     }
     res.json(order);
@@ -152,12 +153,12 @@ export class PaymentController {
   /** DEV ONLY — mark an order paid without a real gateway (used by the /checkout "simulate" button). */
   public static async devConfirm(req: Request, res: Response): Promise<void> {
     if (config.env !== 'development') {
-      res.status(404).json({ error: 'Not found' });
+      res.status(404).json({ error: T('No encontrado', 'Não encontrado', 'Not found') });
       return;
     }
     const ok = await PaymentService.handlePaymentSuccess(req.params.ref);
     res.status(ok ? 200 : 404).json(
-      ok ? { success: true, message: 'Pago simulado — Bio-Pass activado' } : { error: 'Orden no encontrada o ya pagada' }
+      ok ? { success: true, message: T('Pago simulado — Bio-Pass activado', 'Pagamento simulado — Bio-Pass ativado', 'Simulated payment — Bio-Pass activated') } : { error: T('Orden no encontrada o ya pagada', 'Ordem não encontrada ou já paga', 'Order not found or already paid') }
     );
   }
 
@@ -250,9 +251,9 @@ export class PaymentController {
   public static async bancardSession(req: Request, res: Response): Promise<void> {
     const ref = String(req.params.ref || '');
     const order = await prisma.paymentOrder.findUnique({ where: { referenceCode: ref } });
-    if (!order || order.gateway !== 'BANCARD') { res.status(404).json({ error: 'Orden no encontrada.' }); return; }
+    if (!order || order.gateway !== 'BANCARD') { res.status(404).json({ error: T('Orden no encontrada.', 'Ordem não encontrada.', 'Order not found.') }); return; }
     if (order.status === 'PAID') { res.json({ status: 'PAID' }); return; }
-    if (!BancardService.enabled) { res.status(400).json({ error: 'Bancard no está configurado.' }); return; }
+    if (!BancardService.enabled) { res.status(400).json({ error: T('Bancard no está configurado.', 'O Bancard não está configurado.', 'Bancard is not configured.') }); return; }
 
     // ¿Algún intento anterior ya está pagado? (auto-activa /checkout al volver, sin webhook).
     const prevIds = bancardIds(order);
@@ -293,7 +294,7 @@ export class PaymentController {
       });
     } catch (e: any) {
       console.error('[bancard:session]', e?.message);
-      res.status(502).json({ error: 'No se pudo iniciar el pago con Bancard.' });
+      res.status(502).json({ error: T('No se pudo iniciar el pago con Bancard.', 'Não foi possível iniciar o pagamento com o Bancard.', 'Could not start the Bancard payment.') });
     }
   }
 }

@@ -5,6 +5,7 @@ import { prisma } from '../database/prisma';
 import { AuthenticatedRequest } from '../security/jwt';
 import { AiPromptService } from '../services/ai-prompt.service';
 import { VoiceToolsService, VoiceScope, VoiceContext } from '../services/voice-tools.service';
+import { T } from '../config/i18n';
 
 const OPENAI_BASE = 'https://api.openai.com/v1';
 
@@ -44,7 +45,7 @@ export class VoiceController {
   /** Mint de un client secret efímero para que el navegador abra WebRTC con OpenAI Realtime. */
   static async session(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!config.ai.openaiApiKey) {
-      res.status(503).json({ error: 'El agente de voz no está configurado en este momento.' });
+      res.status(503).json({ error: T('El agente de voz no está configurado en este momento.', 'O agente de voz não está configurado no momento.', 'The voice agent is not configured right now.') });
       return;
     }
     try {
@@ -74,13 +75,13 @@ export class VoiceController {
       // La key efímera viene en .value (GA). Nunca se loguea ni se devuelve la key real.
       const value = data?.value || data?.client_secret?.value;
       if (!value) {
-        res.status(502).json({ error: 'No se pudo iniciar la sesión de voz.' });
+        res.status(502).json({ error: T('No se pudo iniciar la sesión de voz.', 'Não foi possível iniciar a sessão de voz.', 'Could not start the voice session.') });
         return;
       }
       res.json({ value, model: config.ai.realtimeModel, expiresAt: data?.expires_at, scope });
     } catch (e: any) {
       console.error('[VOICE] session error:', e?.response?.status, e?.response?.data?.error?.message || e?.message);
-      res.status(502).json({ error: 'No se pudo iniciar el agente de voz. Probá de nuevo en un momento.' });
+      res.status(502).json({ error: T('No se pudo iniciar el agente de voz. Probá de nuevo en un momento.', 'Não foi possível iniciar o agente de voz. Tente novamente em instantes.', 'Could not start the voice agent. Please try again in a moment.') });
     }
   }
 
@@ -88,7 +89,7 @@ export class VoiceController {
   static async tool(req: AuthenticatedRequest, res: Response): Promise<void> {
     const { name, arguments: argsRaw } = req.body || {};
     if (!name || typeof name !== 'string') {
-      res.status(400).json({ error: 'Falta el nombre de la tool.' });
+      res.status(400).json({ error: T('Falta el nombre de la tool.', 'Falta o nome da ferramenta.', 'The tool name is missing.') });
       return;
     }
     let args: any = {};
@@ -101,7 +102,7 @@ export class VoiceController {
     // Las tools sensibles (reservar/cancelar/doctor) no se exponen a invitados.
     const allowed = new Set(VoiceToolsService.toolsFor(scope).map((t) => t.name));
     if (!allowed.has(name)) {
-      res.status(403).json({ error: 'Esa acción no está disponible para vos.' });
+      res.status(403).json({ error: T('Esa acción no está disponible para vos.', 'Essa ação não está disponível para você.', 'That action is not available to you.') });
       return;
     }
     const result = await VoiceToolsService.execute(name, args, ctx);

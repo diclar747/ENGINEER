@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLang, currentLang, localeOf } from '../../i18n';
 
 /* Paleta consistente con el tema (teal/emerald + acentos). */
 export const CH = {
@@ -6,7 +7,7 @@ export const CH = {
   slate: '#94a3b8', violet: '#8b5cf6', sky: '#0ea5e9', grid: 'currentColor',
 };
 
-const fmt = (n: number) => new Intl.NumberFormat('es-PY').format(Math.round(n));
+const fmt = (n: number) => new Intl.NumberFormat(localeOf(currentLang())).format(Math.round(n));
 
 /** Serie temporal: área + línea. `data` = [{label, value}]. */
 export const AreaLine: React.FC<{ data: { label: string; value: number }[]; height?: number; color?: string }> = ({
@@ -89,10 +90,11 @@ export const Donut: React.FC<{ data: { label: string; value: number; color: stri
 
 /** Barras horizontales para categorías. `data` = [{label, value}]. */
 export const HBars: React.FC<{ data: { label: string; value: number; sub?: string }[]; color?: string }> = ({ data, color = CH.teal }) => {
+  const { t } = useLang();
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <div className="space-y-2">
-      {data.length === 0 && <p className="text-xs text-fg-muted">Sin datos en el rango.</p>}
+      {data.length === 0 && <p className="text-xs text-fg-muted">{t('Sin datos en el rango.', 'Sem dados no período.', 'No data in this range.')}</p>}
       {data.map((d) => (
         <div key={d.label} className="text-xs">
           <div className="flex justify-between mb-0.5">

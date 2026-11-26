@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLang } from '../../i18n';
 
 /**
  * Primitivas de layout compartidas entre el panel admin y el dashboard del
@@ -157,6 +158,7 @@ export const AppShell: React.FC<{
   fab?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ brand, nav, title, subtitle, headerRight, footer, fab, children }) => {
+  const { t } = useLang();
   const [open, setOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(() => {
     try { return localStorage.getItem('biopass_sidebar_collapsed') === '1'; } catch { return false; }
@@ -179,14 +181,14 @@ export const AppShell: React.FC<{
       <div className={`h-14 flex items-center border-b border-white/10 ${mini ? 'justify-center px-0' : 'px-4 justify-between gap-2'}`}>
         <div className={`flex items-center gap-2 min-w-0 ${mini ? 'w-6 overflow-hidden' : ''}`}>{brand}</div>
         {!mini && (
-          <button type="button" onClick={toggleCollapsed} title="Minimizar menú"
+          <button type="button" onClick={toggleCollapsed} title={t('Minimizar menú', 'Minimizar menu', 'Collapse menu')}
             className="hidden lg:flex items-center justify-center w-7 h-7 rounded-lg text-white/80 hover:bg-white/15 hover:text-white transition-colors shrink-0">
             <Chevron dir="left" />
           </button>
         )}
       </div>
       {mini && (
-        <button type="button" onClick={toggleCollapsed} title="Expandir menú"
+        <button type="button" onClick={toggleCollapsed} title={t('Expandir menú', 'Expandir menu', 'Expand menu')}
           className="hidden lg:flex items-center justify-center h-9 mx-2 mt-2 rounded-lg text-white/80 hover:bg-white/15 hover:text-white transition-colors">
           <Chevron dir="right" />
         </button>
@@ -203,11 +205,11 @@ export const AppShell: React.FC<{
               {!mini && n.badge != null && <span className="text-[10px] font-black bg-white/25 rounded-full px-1.5 py-0.5">{n.badge}</span>}
             </>
           );
-          const t = typeof n.label === 'string' ? n.label : undefined;
+          const tip = typeof n.label === 'string' ? n.label : undefined;
           return n.href ? (
-            <a key={n.id} href={n.href} onClick={() => setOpen(false)} className={cls} title={mini ? t : undefined}>{inner}</a>
+            <a key={n.id} href={n.href} onClick={() => setOpen(false)} className={cls} title={mini ? tip : undefined}>{inner}</a>
           ) : (
-            <button key={n.id} type="button" onClick={() => { n.onClick?.(); setOpen(false); }} className={cls} title={mini ? t : undefined}>{inner}</button>
+            <button key={n.id} type="button" onClick={() => { n.onClick?.(); setOpen(false); }} className={cls} title={mini ? tip : undefined}>{inner}</button>
           );
         })}
       </nav>
@@ -226,7 +228,7 @@ export const AppShell: React.FC<{
         <div className="pt-3 pb-1 flex justify-center"><div className="w-10 h-1.5 rounded-full bg-line" /></div>
         <div className="px-4 pb-2 pt-1 flex items-center gap-2 border-b border-line/70">
           <span className="text-teal-600 dark:text-teal-400">{fab}</span>
-          <span className="font-black text-fg text-sm">Menú</span>
+          <span className="font-black text-fg text-sm">{t('Menú', 'Menu', 'Menu')}</span>
           <button type="button" onClick={() => setOpen(false)} className="ml-auto p-1.5 rounded-lg text-fg-muted hover:bg-muted">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -262,7 +264,7 @@ export const AppShell: React.FC<{
         ))}
       {/* FAB móvil */}
       {fab && !open && (
-        <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menú"
+        <button type="button" onClick={() => setOpen(true)} aria-label={t('Abrir menú', 'Abrir menu', 'Open menu')}
           className="lg:hidden fixed right-4 bottom-[calc(1rem+var(--safe-bottom))] z-40 w-14 h-14 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-xl shadow-emerald-600/35 flex items-center justify-center active:scale-90 transition-transform">
           <span className="absolute inset-0 rounded-full bg-emerald-400/40 animate-ping [animation-duration:2.6s]" />
           <span className="relative">{fab}</span>

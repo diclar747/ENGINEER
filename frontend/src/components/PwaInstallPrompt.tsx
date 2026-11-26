@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLang } from '../i18n';
 import { Download, Smartphone, X, Check, Share2, PlusSquare, ShieldCheck, HeartPulse } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -7,6 +8,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const PwaInstallPrompt: React.FC = () => {
+  const { t } = useLang();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -83,13 +85,13 @@ export const PwaInstallPrompt: React.FC = () => {
             </div>
             <div>
               <h4 className="text-sm font-bold flex items-center gap-1.5 text-fg">
-                Instalar Bio-Pass App
+                {t('Instalar Bio-Pass App', 'Instalar o app Bio-Pass', 'Install Bio-Pass App')}
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-600 dark:text-teal-300 font-semibold">
                   PWA
                 </span>
               </h4>
               <p className="text-xs text-fg-soft mt-0.5">
-                Acceso instantáneo a tu pasaporte médico sin conexión.
+                {t('Acceso instantáneo a tu pasaporte médico sin conexión.', 'Acesso instantâneo ao seu passaporte médico sem conexão.', 'Instant offline access to your medical passport.')}
               </p>
             </div>
           </div>
@@ -100,12 +102,12 @@ export const PwaInstallPrompt: React.FC = () => {
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-black text-xs shadow-md shadow-teal-500/30 flex items-center gap-1.5 transition-all hover:scale-105 active:scale-95"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Instalar</span>
+              <span>{t('Instalar', 'Instalar', 'Install')}</span>
             </button>
             <button
               onClick={handleDismiss}
               className="p-1.5 text-fg-muted hover:text-fg rounded-lg hover:bg-muted transition-colors"
-              title="Cerrar"
+              title={t('Cerrar', 'Fechar', 'Close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -120,7 +122,7 @@ export const PwaInstallPrompt: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-line">
               <div className="flex items-center gap-2">
                 <Smartphone className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                <h3 className="text-base font-bold">Instalar en tu iPhone</h3>
+                <h3 className="text-base font-bold">{t('Instalar en tu iPhone', 'Instalar no seu iPhone', 'Install on your iPhone')}</h3>
               </div>
               <button
                 onClick={() => setShowIosGuide(false)}
@@ -136,8 +138,8 @@ export const PwaInstallPrompt: React.FC = () => {
                   <Share2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <strong className="text-fg block">1. Pulsa el botón Compartir</strong>
-                  En la barra inferior de Safari en tu iPhone.
+                  <strong className="text-fg block">{t('1. Pulsa el botón Compartir', '1. Toque no botão Compartilhar', '1. Tap the Share button')}</strong>
+                  {t('En la barra inferior de Safari en tu iPhone.', 'Na barra inferior do Safari no seu iPhone.', 'In the bottom bar of Safari on your iPhone.')}
                 </div>
               </div>
 
@@ -146,8 +148,8 @@ export const PwaInstallPrompt: React.FC = () => {
                   <PlusSquare className="w-4 h-4" />
                 </div>
                 <div>
-                  <strong className="text-fg block">2. Selecciona &quot;Agregar a pantalla de inicio&quot;</strong>
-                  Desliza hacia abajo en el menú de opciones.
+                  <strong className="text-fg block">{t('2. Selecciona "Agregar a pantalla de inicio"', '2. Selecione "Adicionar à Tela de Início"', '2. Select "Add to Home Screen"')}</strong>
+                  {t('Desliza hacia abajo en el menú de opciones.', 'Deslize para baixo no menu de opções.', 'Scroll down in the options menu.')}
                 </div>
               </div>
 
@@ -156,8 +158,8 @@ export const PwaInstallPrompt: React.FC = () => {
                   <Check className="w-4 h-4" />
                 </div>
                 <div>
-                  <strong className="text-fg block">3. Pulsa &quot;Agregar&quot;</strong>
-                  ¡Listo! Tu ficha médica y QR quedarán como app nativa en tu pantalla.
+                  <strong className="text-fg block">{t('3. Pulsa "Agregar"', '3. Toque em "Adicionar"', '3. Tap "Add"')}</strong>
+                  {t('¡Listo! Tu ficha médica y QR quedarán como app nativa en tu pantalla.', 'Pronto! Sua ficha médica e QR ficarão como app nativo na sua tela.', 'Done! Your medical record and QR will appear as a native app on your screen.')}
                 </div>
               </div>
             </div>
@@ -166,7 +168,7 @@ export const PwaInstallPrompt: React.FC = () => {
               onClick={() => setShowIosGuide(false)}
               className="mt-5 w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs shadow-md transition-colors"
             >
-              Entendido
+              {t('Entendido', 'Entendi', 'Got it')}
             </button>
           </div>
         </div>

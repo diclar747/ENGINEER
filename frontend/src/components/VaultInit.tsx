@@ -3,6 +3,7 @@ import { ShieldCheck, KeyRound, Loader2, Check, Lock, Sparkles } from 'lucide-re
 import { api } from '../utils/api';
 import { ClientCrypto } from '../utils/crypto';
 import { PinModal } from './PinModal';
+import { useLang } from '../i18n';
 
 interface VaultStatus {
   webVaultInitialized: boolean;
@@ -16,6 +17,7 @@ interface VaultStatus {
  * salt, and push back only the ciphertext. After this the server cannot read it.
  */
 export const VaultInit: React.FC = () => {
+  const { t } = useLang();
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export const VaultInit: React.FC = () => {
         try {
           plain = await ClientCrypto.decryptMedicalBlob(status.encryptedMedicalBlob, pin, status.encryptionSalt);
         } catch {
-          throw new Error('PIN incorrecto — no se pudo abrir la bóveda actual.');
+          throw new Error(t('PIN incorrecto — no se pudo abrir la bóveda actual.', 'PIN incorreto — não foi possível abrir o cofre atual.', 'Wrong PIN — the current vault could not be opened.'));
         }
       }
       const newSalt = ClientCrypto.generateSaltHex(16);
@@ -49,7 +51,7 @@ export const VaultInit: React.FC = () => {
       setDone(true);
       setOpen(false);
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'No se pudo activar el cifrado.');
+      setError(err?.response?.data?.error || err?.message || t('No se pudo activar el cifrado.', 'Não foi possível ativar a criptografia.', 'Could not enable encryption.'));
       throw err;
     } finally {
       setBusy(false);
@@ -65,14 +67,15 @@ export const VaultInit: React.FC = () => {
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-sm sm:text-base font-bold text-fg flex items-center gap-2">
-              <span>Activa el Cifrado de Extremo a Extremo</span>
+              <span>{t('Activa el Cifrado de Extremo a Extremo', 'Ative a Criptografia de Ponta a Ponta', 'Enable End-to-End Encryption')}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-600 dark:text-teal-300 font-semibold">
-                Recomendado
+                {t('Recomendado', 'Recomendado', 'Recommended')}
               </span>
             </h3>
             <p className="mt-1 text-xs text-fg-soft leading-relaxed">
-              Tu bóveda se creó durante el registro por WhatsApp. Recifrala ahora <b>en tu navegador</b> con
-              una clave que el servidor nunca ve — a partir de aquí, nadie puede leer tu historial sin tu PIN.
+              {t('Tu bóveda se creó durante el registro por WhatsApp. Recifrala ahora ', 'Seu cofre foi criado durante o cadastro pelo WhatsApp. Criptografe-o novamente agora ', 'Your vault was created during WhatsApp sign-up. Re-encrypt it now ')}
+              <b>{t('en tu navegador', 'no seu navegador', 'in your browser')}</b>
+              {t(' con una clave que el servidor nunca ve — a partir de aquí, nadie puede leer tu historial sin tu PIN.', ' com uma chave que o servidor nunca vê — a partir daqui, ninguém pode ler seu histórico sem o seu PIN.', ' with a key the server never sees — from then on, nobody can read your history without your PIN.')}
             </p>
             {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
             <button
@@ -81,7 +84,7 @@ export const VaultInit: React.FC = () => {
               className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-teal-500/20 transition-all hover:scale-105 active:scale-95"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
-              <span>Activar Ahora</span>
+              <span>{t('Activar Ahora', 'Ativar Agora', 'Enable Now')}</span>
             </button>
           </div>
         </div>
@@ -91,8 +94,8 @@ export const VaultInit: React.FC = () => {
         isOpen={open}
         onClose={() => setOpen(false)}
         onSubmit={handlePin}
-        title="Ciframos tu bóveda localmente"
-        description="Ingresa tu PIN de 4 dígitos. Se usa exclusivamente en tu dispositivo para recifrar; nunca viaja al servidor en texto plano."
+        title={t('Ciframos tu bóveda localmente', 'Criptografamos seu cofre localmente', 'We encrypt your vault locally')}
+        description={t('Ingresa tu PIN de 4 dígitos. Se usa exclusivamente en tu dispositivo para recifrar; nunca viaja al servidor en texto plano.', 'Digite seu PIN de 4 dígitos. Ele é usado exclusivamente no seu dispositivo para criptografar novamente; nunca viaja ao servidor em texto simples.', 'Enter your 4-digit PIN. It is used only on your device to re-encrypt; it never travels to the server in plain text.')}
       />
     </>
   );

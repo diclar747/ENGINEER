@@ -6,6 +6,7 @@ import { OcrAiService } from '../services/ocr-ai.service';
 import { withSignedFileUrl } from '../security/signed-url';
 import { ZeroKnowledgeSecurity } from '../security/zero-knowledge';
 import { MedicationReminderService } from '../services/medication-reminder.service';
+import { T } from '../config/i18n';
 
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -18,7 +19,7 @@ function clampLead(raw: unknown, fallback: number): number {
 export class MedicalController {
   public static async getStudies(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
 
@@ -39,13 +40,13 @@ export class MedicalController {
 
   public static async uploadStudy(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
 
     const file = req.file;
     if (!file) {
-      res.status(400).json({ error: 'Archivo médico no adjuntado' });
+      res.status(400).json({ error: T('Archivo médico no adjuntado', 'Arquivo médico não anexado', 'No medical file attached') });
       return;
     }
 
@@ -73,7 +74,7 @@ export class MedicalController {
 
     res.json({
       success: true,
-      message: 'Estudio médico procesado y almacenado exitosamente',
+      message: T('Estudio médico procesado y almacenado exitosamente', 'Exame médico processado e armazenado com sucesso', 'Medical test result processed and stored successfully'),
       // Firmado igual que en getStudies: la web mete este objeto directo en la
       // lista, sin volver a pedir los estudios, así que con la URL cruda la
       // miniatura del archivo recién subido daba 403 hasta recargar la página.
@@ -83,7 +84,7 @@ export class MedicalController {
 
   public static async updateProfile(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
 
@@ -142,7 +143,7 @@ export class MedicalController {
   // chat (MedicationReminder); acá se exponen para que el titular los vea y
   // programe también desde su bóveda web, no solo por WhatsApp.
   public static async getReminders(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const rows = await prisma.medicationReminder.findMany({
       where: { userId: req.user.userId },
       orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
@@ -169,15 +170,15 @@ export class MedicalController {
   }
 
   public static async createReminder(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const kind = req.body?.kind === 'APPOINTMENT' ? 'APPOINTMENT' : 'MED';
     const medication = String(req.body?.medication || '').trim();
-    if (!medication) { res.status(400).json({ error: 'Falta el nombre del medicamento o del turno.' }); return; }
+    if (!medication) { res.status(400).json({ error: T('Falta el nombre del medicamento o del turno.', 'Falta o nome do medicamento ou da consulta.', 'The medication or appointment name is missing.') }); return; }
     const leadMinutes = clampLead(req.body?.leadMinutes, kind === 'APPOINTMENT' ? 120 : 10);
 
     if (kind === 'APPOINTMENT') {
       const whenAt = new Date(req.body?.whenAt || '');
-      if (isNaN(whenAt.getTime())) { res.status(400).json({ error: 'Fecha/hora de turno inválida.' }); return; }
+      if (isNaN(whenAt.getTime())) { res.status(400).json({ error: T('Fecha/hora de turno inválida.', 'Data/hora da consulta inválida.', 'Invalid appointment date/time.') }); return; }
       const vig = MedicalController.vigenciaFrom(req.body);
       const row = await prisma.medicationReminder.create({
         data: { userId: req.user.userId, kind, medication, whenAt, times: '[]', leadMinutes, ...vig },
@@ -192,9 +193,9 @@ export class MedicalController {
 
     if (scheduleKind === 'INTERVAL') {
       const intervalHours = parseInt(String(req.body?.intervalHours), 10);
-      if (!(intervalHours >= 1 && intervalHours <= 720)) { res.status(400).json({ error: 'Intervalo inválido (1 hora a 30 días).' }); return; }
+      if (!(intervalHours >= 1 && intervalHours <= 720)) { res.status(400).json({ error: T('Intervalo inválido (1 hora a 30 días).', 'Intervalo inválido (1 hora a 30 dias).', 'Invalid interval (1 hour to 30 days).') }); return; }
       const anchorAt = req.body?.anchorAt ? new Date(req.body.anchorAt) : new Date();
-      if (isNaN(anchorAt.getTime())) { res.status(400).json({ error: 'Fecha de última toma inválida.' }); return; }
+      if (isNaN(anchorAt.getTime())) { res.status(400).json({ error: T('Fecha de última toma inválida.', 'Data da última dose inválida.', 'Invalid last-dose date.') }); return; }
       const nextDoseAt = MedicationReminderService.computeNextDose(anchorAt, intervalHours);
       const row = await prisma.medicationReminder.create({
         data: { userId: req.user.userId, kind: 'MED', scheduleKind: 'INTERVAL', medication, dose, times: '[]', intervalHours, anchorAt, nextDoseAt, leadMinutes, startsAt, endsAt },
@@ -206,7 +207,7 @@ export class MedicalController {
     const times: string[] = Array.isArray(req.body?.times)
       ? req.body.times.map((t: unknown) => String(t).trim()).filter((t: string) => HHMM_RE.test(t))
       : [];
-    if (!times.length) { res.status(400).json({ error: 'Agregá al menos un horario válido (HH:MM).' }); return; }
+    if (!times.length) { res.status(400).json({ error: T('Agregá al menos un horario válido (HH:MM).', 'Adicione pelo menos um horário válido (HH:MM).', 'Add at least one valid time (HH:MM).') }); return; }
     const row = await prisma.medicationReminder.create({
       data: { userId: req.user.userId, kind: 'MED', scheduleKind: 'CLOCK', medication, dose, times: JSON.stringify(times), leadMinutes, startsAt, endsAt },
     });
@@ -214,9 +215,9 @@ export class MedicalController {
   }
 
   public static async updateReminder(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const current = await prisma.medicationReminder.findFirst({ where: { id: req.params.id, userId: req.user.userId } });
-    if (!current) { res.status(404).json({ error: 'Recordatorio no encontrado.' }); return; }
+    if (!current) { res.status(404).json({ error: T('Recordatorio no encontrado.', 'Lembrete não encontrado.', 'Reminder not found.') }); return; }
 
     const data: any = {};
     if (typeof req.body?.active === 'boolean') data.active = req.body.active;
@@ -224,18 +225,18 @@ export class MedicalController {
     if (req.body?.leadMinutes !== undefined) data.leadMinutes = clampLead(req.body.leadMinutes, current.leadMinutes);
     if (req.body?.medication !== undefined) {
       const medication = String(req.body.medication).trim();
-      if (!medication) { res.status(400).json({ error: 'El nombre no puede quedar vacío.' }); return; }
+      if (!medication) { res.status(400).json({ error: T('El nombre no puede quedar vacío.', 'O nome não pode ficar vazio.', 'The name cannot be empty.') }); return; }
       data.medication = medication;
     }
     if (Array.isArray(req.body?.times)) {
       const times = req.body.times.map((t: unknown) => String(t).trim()).filter((t: string) => HHMM_RE.test(t));
-      if (!times.length) { res.status(400).json({ error: 'Agregá al menos un horario válido (HH:MM).' }); return; }
+      if (!times.length) { res.status(400).json({ error: T('Agregá al menos un horario válido (HH:MM).', 'Adicione pelo menos um horário válido (HH:MM).', 'Add at least one valid time (HH:MM).') }); return; }
       data.times = JSON.stringify(times);
       data.scheduleKind = 'CLOCK';
     }
     if (req.body?.whenAt !== undefined) {
       const whenAt = new Date(req.body.whenAt);
-      if (isNaN(whenAt.getTime())) { res.status(400).json({ error: 'Fecha/hora de turno inválida.' }); return; }
+      if (isNaN(whenAt.getTime())) { res.status(400).json({ error: T('Fecha/hora de turno inválida.', 'Data/hora da consulta inválida.', 'Invalid appointment date/time.') }); return; }
       data.whenAt = whenAt;
     }
     // Vigencia. `null` explícito = sacar la fecha (vuelve a ser sin corte); un
@@ -247,7 +248,7 @@ export class MedicalController {
         continue;
       }
       const d = new Date(String(req.body[campo]));
-      if (isNaN(d.getTime())) { res.status(400).json({ error: `Fecha de ${campo === 'startsAt' ? 'inicio' : 'fin'} inválida.` }); return; }
+      if (isNaN(d.getTime())) { res.status(400).json({ error: (campo === 'startsAt' ? T('Fecha de inicio inválida.', 'Data de início inválida.', 'Invalid start date.') : T('Fecha de fin inválida.', 'Data de término inválida.', 'Invalid end date.')) }); return; }
       data[campo] = d;
     }
     // Volver a poner una fecha de fin futura implica querer recibir los avisos otra
@@ -260,24 +261,24 @@ export class MedicalController {
     const nextInterval = req.body?.intervalHours !== undefined ? parseInt(String(req.body.intervalHours), 10) : current.intervalHours;
     const nextAnchor = req.body?.anchorAt !== undefined ? new Date(req.body.anchorAt) : current.anchorAt;
     if ((req.body?.intervalHours !== undefined || req.body?.anchorAt !== undefined) && current.scheduleKind === 'INTERVAL') {
-      if (!(Number(nextInterval) >= 1 && Number(nextInterval) <= 720)) { res.status(400).json({ error: 'Intervalo inválido (1 hora a 30 días).' }); return; }
-      if (!nextAnchor || isNaN(new Date(nextAnchor).getTime())) { res.status(400).json({ error: 'Fecha de última toma inválida.' }); return; }
+      if (!(Number(nextInterval) >= 1 && Number(nextInterval) <= 720)) { res.status(400).json({ error: T('Intervalo inválido (1 hora a 30 días).', 'Intervalo inválido (1 hora a 30 dias).', 'Invalid interval (1 hour to 30 days).') }); return; }
+      if (!nextAnchor || isNaN(new Date(nextAnchor).getTime())) { res.status(400).json({ error: T('Fecha de última toma inválida.', 'Data da última dose inválida.', 'Invalid last-dose date.') }); return; }
       data.intervalHours = Number(nextInterval);
       data.anchorAt = new Date(nextAnchor);
       data.nextDoseAt = MedicationReminderService.computeNextDose(new Date(nextAnchor), Number(nextInterval));
       data.lastSentSlot = null;
     }
 
-    if (!Object.keys(data).length) { res.status(400).json({ error: 'Nada para actualizar.' }); return; }
+    if (!Object.keys(data).length) { res.status(400).json({ error: T('Nada para actualizar.', 'Nada para atualizar.', 'Nothing to update.') }); return; }
     await prisma.medicationReminder.update({ where: { id: current.id }, data });
     const row = await prisma.medicationReminder.findUnique({ where: { id: current.id } });
     res.json({ reminder: row ? { ...row, times: JSON.parse(row.times || '[]') } : null });
   }
 
   public static async deleteReminder(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const r = await prisma.medicationReminder.deleteMany({ where: { id: req.params.id, userId: req.user.userId } });
-    if (!r.count) { res.status(404).json({ error: 'Recordatorio no encontrado.' }); return; }
+    if (!r.count) { res.status(404).json({ error: T('Recordatorio no encontrado.', 'Lembrete não encontrado.', 'Reminder not found.') }); return; }
     res.json({ ok: true });
   }
 }

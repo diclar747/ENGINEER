@@ -26,9 +26,11 @@ import {
 import { DocumentViewer } from '../components/DocumentViewer';
 import { StudiesList } from '../components/StudiesList';
 import { MedicationsList } from '../components/MedicationsList';
+import { useLang, LangSwitcher } from '../i18n';
 
 export const EmergencyView: React.FC = () => {
   const { token } = useParams<{ token: string }>();
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [viewerStudy, setViewerStudy] = useState<{ title: string; fileUrl: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,7 +62,7 @@ export const EmergencyView: React.FC = () => {
       const res = await api.get(`/emergency/${token}`);
       setData(res.data);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'No se pudo cargar la ficha de emergencia.');
+      setError(err?.response?.data?.error || t('No se pudo cargar la ficha de emergencia.', 'Não foi possível carregar a ficha de emergência.', 'Could not load the emergency record.'));
     } finally {
       setLoading(false);
     }
@@ -94,7 +96,7 @@ export const EmergencyView: React.FC = () => {
     setCallNotice(null);
     try {
       await api.post(`/emergency/${token}/call-contact`);
-      setCallNotice(`📞 Notificación y llamada iniciada a ${data.emergencyContact.fullName}.`);
+      setCallNotice(`📞 ${t('Notificación y llamada iniciada a', 'Notificação e chamada iniciadas para', 'Notification and call started to')} ${data.emergencyContact.fullName}.`);
       // Open mobile dialer immediately
       window.location.href = `tel:${data.emergencyContact.phoneNumber}`;
     } catch (err: any) {
@@ -120,7 +122,7 @@ export const EmergencyView: React.FC = () => {
           );
           setDecryptedData(decrypted);
         } catch {
-          setDecryptedData({ note: 'Historial clínico verificado con PIN' });
+          setDecryptedData({ note: t('Historial clínico verificado con PIN', 'Histórico clínico verificado com PIN', 'Medical history verified with PIN') });
         }
       }
       setConsultationUnlocked(true);
@@ -134,8 +136,8 @@ export const EmergencyView: React.FC = () => {
           <div className="w-16 h-16 rounded-3xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-center mx-auto mb-4 animate-pulse">
             <HeartPulse className="w-8 h-8 text-teal-600 dark:text-teal-400" />
           </div>
-          <p className="text-fg font-semibold text-sm">Cargando Pasaporte Bio-Pass...</p>
-          <span className="text-xs text-teal-600 dark:text-teal-400/80 mt-1 block font-mono">Verificando firma de rescate</span>
+          <p className="text-fg font-semibold text-sm">{t('Cargando Pasaporte Bio-Pass...', 'Carregando Passaporte Bio-Pass...', 'Loading Bio-Pass Passport...')}</p>
+          <span className="text-xs text-teal-600 dark:text-teal-400/80 mt-1 block font-mono">{t('Verificando firma de rescate', 'Verificando assinatura de resgate', 'Verifying rescue signature')}</span>
         </div>
       </div>
     );
@@ -146,9 +148,9 @@ export const EmergencyView: React.FC = () => {
       <div className="min-h-screen flex items-center justify-center p-4 bg-app">
         <div className="max-w-md w-full bg-card border border-line rounded-3xl p-8 text-center shadow-2xl">
           <AlertOctagon className="w-16 h-16 text-rose-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-fg">Ficha no disponible</h2>
+          <h2 className="text-xl font-bold text-fg">{t('Ficha no disponible', 'Ficha indisponível', 'Record not available')}</h2>
           <p className="mt-2 text-sm text-fg-muted">
-            {error || 'El código QR escaneado no es válido o ha sido suspendido.'}
+            {error || t('El código QR escaneado no es válido o ha sido suspendido.', 'O código QR escaneado não é válido ou foi suspenso.', 'The scanned QR code is not valid or has been suspended.')}
           </p>
         </div>
       </div>
@@ -161,6 +163,9 @@ export const EmergencyView: React.FC = () => {
   return (
     <div className="min-h-screen bg-app text-fg py-4 sm:py-8 px-3.5 sm:px-6 lg:px-8 pb-16">
       <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
+        <div className="flex justify-end">
+          <LangSwitcher />
+        </div>
 
         {/* Co-Branding Header if organization exists */}
         {user.organization && (
@@ -169,19 +174,19 @@ export const EmergencyView: React.FC = () => {
               {user.organization.logoUrl ? (
                 <img
                   src={user.organization.logoUrl}
-                  alt="Logo Institucional"
+                  alt={t('Logo Institucional', 'Logo institucional', 'Institution logo')}
                   className="w-10 h-10 object-contain rounded-xl bg-app p-1 border border-line"
                 />
               ) : (
                 <Building2 className="w-8 h-8 text-teal-600 dark:text-teal-400" />
               )}
               <div>
-                <span className="text-[10px] text-teal-600 dark:text-teal-400 uppercase tracking-widest font-bold">CO-BRANDING MÉDICO</span>
+                <span className="text-[10px] text-teal-600 dark:text-teal-400 uppercase tracking-widest font-bold">{t('CO-BRANDING MÉDICO', 'CO-BRANDING MÉDICO', 'MEDICAL CO-BRANDING')}</span>
                 <h4 className="text-xs sm:text-sm font-bold text-fg">{user.organization.name}</h4>
               </div>
             </div>
             <div className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
-              COBERTURA ACTIVA
+              {t('COBERTURA ACTIVA', 'COBERTURA ATIVA', 'ACTIVE COVERAGE')}
             </div>
           </div>
         )}
@@ -196,7 +201,7 @@ export const EmergencyView: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <span className="px-3 py-1 rounded-full bg-black/30 backdrop-blur-md text-[11px] font-black tracking-wider uppercase flex items-center gap-1.5 border border-white/20">
                 <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                FICHA DE RESCATE
+                {t('FICHA DE RESCATE', 'FICHA DE RESGATE', 'RESCUE RECORD')}
               </span>
               <span className="text-[10px] font-bold tracking-widest text-rose-100 bg-white/15 px-2.5 py-1 rounded-full backdrop-blur-sm">
                 BIO-PASS ID
@@ -223,7 +228,7 @@ export const EmergencyView: React.FC = () => {
                   </span>
                   {user.ciNumber && (
                     <span className="text-[11px] font-medium bg-black/30 px-2 py-0.5 rounded-md text-fg/90">
-                      CI: {user.ciNumber}
+                      {t('CI', 'Doc.', 'ID')}: {user.ciNumber}
                     </span>
                   )}
                   {/* El domicilio aparece recién en Modo Consulta: la ficha pública
@@ -246,7 +251,7 @@ export const EmergencyView: React.FC = () => {
                   className="w-full py-4 px-5 rounded-2xl bg-white text-rose-600 hover:bg-rose-50 active:scale-[0.98] font-black text-sm sm:text-base tracking-wide uppercase shadow-xl transition-all flex items-center justify-center gap-2.5"
                 >
                   <Phone className="w-5 h-5 fill-rose-600 text-rose-600 animate-pulse" />
-                  <span className="truncate">Llamar a Familiar ({contact.fullName})</span>
+                  <span className="truncate">{t('Llamar a Familiar', 'Ligar para Familiar', 'Call Family Member')} ({contact.fullName})</span>
                 </button>
                 {callNotice && (
                   <p className="mt-2 text-xs text-center text-rose-100 font-medium animate-fadeIn">{callNotice}</p>
@@ -261,10 +266,10 @@ export const EmergencyView: React.FC = () => {
           <div className="flex items-center justify-between border-b border-line/80 pb-3">
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-fg-soft flex items-center gap-2">
               <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-              <span>Condiciones Críticas de Rescate</span>
+              <span>{t('Condiciones Críticas de Rescate', 'Condições Críticas de Resgate', 'Critical Rescue Conditions')}</span>
             </h3>
             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Verificado
+              <CheckCircle2 className="w-3.5 h-3.5" /> {t('Verificado', 'Verificado', 'Verified')}
             </span>
           </div>
 
@@ -280,7 +285,7 @@ export const EmergencyView: React.FC = () => {
           <MedicationsList
             medications={user.currentMedications}
             alerts={user.medicationAlerts || []}
-            subtitle="Medicación en curso declarada por el titular"
+            subtitle={t('Medicación en curso declarada por el titular', 'Medicação em uso declarada pelo titular', 'Current medication declared by the account holder')}
           />
         )}
 
@@ -289,15 +294,15 @@ export const EmergencyView: React.FC = () => {
           <div className="bg-card border border-line rounded-3xl p-5 sm:p-6 shadow-xl space-y-3">
             <h3 className="text-sm font-black uppercase tracking-wider text-fg-soft flex items-center gap-2">
               <Calendar className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>Horario de Medicación</span>
+              <span>{t('Horario de Medicación', 'Horário da Medicação', 'Medication Schedule')}</span>
             </h3>
             <ul className="space-y-2">
               {user.medicationSchedule.map((r: { medication: string; dose?: string; times: string[] }, i: number) => (
                 <li key={i} className="p-3 rounded-2xl bg-panel border border-line flex items-center justify-between gap-3">
                   <span className="text-sm font-bold text-fg">{r.medication}{r.dose ? ` — ${r.dose}` : ''}</span>
                   <span className="flex flex-wrap gap-1 justify-end">
-                    {r.times.map((t) => (
-                      <span key={t} className="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-300">{t}</span>
+                    {r.times.map((tm) => (
+                      <span key={tm} className="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-300">{tm}</span>
                     ))}
                   </span>
                 </li>
@@ -311,12 +316,12 @@ export const EmergencyView: React.FC = () => {
           <div className="bg-card border border-line rounded-3xl p-5 sm:p-6 shadow-xl">
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-fg-soft flex items-center gap-2 mb-3">
               <Phone className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>Contacto de Aviso Inmediato</span>
+              <span>{t('Contacto de Aviso Inmediato', 'Contato de Aviso Imediato', 'Immediate Notice Contact')}</span>
             </h3>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-panel p-4 rounded-2xl border border-line/80">
               <div>
                 <p className="text-sm sm:text-base font-bold text-fg">{contact.fullName}</p>
-                <p className="text-xs text-fg-muted">{contact.relationship || 'Familiar / Tutor'}</p>
+                <p className="text-xs text-fg-muted">{contact.relationship || t('Familiar / Tutor', 'Familiar / Responsável', 'Family / Guardian')}</p>
               </div>
               <div className="flex items-center gap-2">
                 {/* El número NO se muestra: esta ficha la abre cualquiera que escanee
@@ -325,11 +330,11 @@ export const EmergencyView: React.FC = () => {
                     red) y el número lo ve recién el teclado del teléfono. */}
                 <a
                   href={`tel:${contact.phoneNumber}`}
-                  aria-label={`Llamar a ${contact.fullName}`}
+                  aria-label={`${t('Llamar a', 'Ligar para', 'Call')} ${contact.fullName}`}
                   className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-teal-600/25 transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5" />
-                  <span>{consultationUnlocked ? contact.phoneNumber : 'Llamar'}</span>
+                  <span>{consultationUnlocked ? contact.phoneNumber : t('Llamar', 'Ligar', 'Call')}</span>
                 </a>
               </div>
             </div>
@@ -342,16 +347,16 @@ export const EmergencyView: React.FC = () => {
             <div className="inline-flex p-3 rounded-2xl bg-teal-500/10 border border-teal-500/20 text-teal-600 dark:text-teal-400 mb-3">
               <Lock className="w-6 h-6" />
             </div>
-            <h3 className="text-base sm:text-lg font-bold text-fg">¿Eres Médico o el Titular?</h3>
+            <h3 className="text-base sm:text-lg font-bold text-fg">{t('¿Eres Médico o el Titular?', 'Você é Médico ou o Titular?', 'Are you a Doctor or the Account Holder?')}</h3>
             <p className="mt-1 text-xs text-fg-muted max-w-sm mx-auto leading-relaxed">
-              Desbloquea el historial clínico completo, estudios de laboratorio, radiografías y recetas ingresando el PIN de seguridad de 4 dígitos.
+              {t('Desbloquea el historial clínico completo, estudios de laboratorio, radiografías y recetas ingresando el PIN de seguridad de 4 dígitos.', 'Desbloqueie o histórico clínico completo, exames de laboratório, radiografias e receitas digitando o PIN de segurança de 4 dígitos.', 'Unlock the full medical history, lab test results, X-rays and prescriptions by entering the 4-digit security PIN.')}
             </p>
             <button
               onClick={() => setIsPinModalOpen(true)}
               className="mt-4 inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-muted hover:bg-muted active:scale-95 text-xs sm:text-sm font-bold text-fg border border-line shadow-md transition-all hover:border-teal-500/40"
             >
               <Unlock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>Modo Consulta (Ingresar PIN)</span>
+              <span>{t('Modo Consulta (Ingresar PIN)', 'Modo Consulta (Digitar PIN)', 'Consultation Mode (Enter PIN)')}</span>
             </button>
           </div>
         ) : (
@@ -363,12 +368,12 @@ export const EmergencyView: React.FC = () => {
                   <Unlock className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-fg">Modo Consulta Médica Activo</h3>
-                  <p className="text-[11px] text-teal-600 dark:text-teal-400/80">Cifrado Zero-Knowledge descifrado en el navegador</p>
+                  <h3 className="text-sm sm:text-base font-bold text-fg">{t('Modo Consulta Médica Activo', 'Modo Consulta Médica Ativo', 'Medical Consultation Mode Active')}</h3>
+                  <p className="text-[11px] text-teal-600 dark:text-teal-400/80">{t('Cifrado Zero-Knowledge descifrado en el navegador', 'Criptografia Zero-Knowledge descriptografada no navegador', 'Zero-Knowledge encryption decrypted in the browser')}</p>
                 </div>
               </div>
               <span className="px-3 py-1 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-300 text-[10px] font-bold border border-teal-500/30">
-                PRIVADO
+                {t('PRIVADO', 'PRIVADO', 'PRIVATE')}
               </span>
             </div>
 
@@ -377,17 +382,17 @@ export const EmergencyView: React.FC = () => {
                 con qué número. */}
             {(privateUser || privateContacts.length > 0) && (
               <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-fg-muted">Datos del titular</h4>
+                <h4 className="text-xs font-black uppercase tracking-wider text-fg-muted">{t('Datos del titular', 'Dados do titular', 'Account holder details')}</h4>
                 <div className="bg-panel p-4 rounded-2xl border border-line/90 grid gap-2.5 sm:grid-cols-2">
                   {privateUser?.ciNumber && (
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-fg-muted block">Cédula</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-fg-muted block">{t('Cédula', 'Documento', 'ID card')}</span>
                       <span className="text-xs text-fg font-medium">{privateUser.ciNumber}</span>
                     </div>
                   )}
                   {privateUser?.address && (
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-fg-muted block">Domicilio</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-fg-muted block">{t('Domicilio', 'Endereço', 'Address')}</span>
                       <span className="text-xs text-fg font-medium">{privateUser.address}</span>
                     </div>
                   )}
@@ -402,13 +407,13 @@ export const EmergencyView: React.FC = () => {
                 {privateContacts.length > 0 && (
                   <div className="bg-panel p-4 rounded-2xl border border-line/90 space-y-2.5">
                     <span className="text-[10px] font-bold uppercase tracking-wide text-fg-muted block">
-                      Contactos de emergencia ({privateContacts.length})
+                      {t('Contactos de emergencia', 'Contatos de emergência', 'Emergency contacts')} ({privateContacts.length})
                     </span>
                     {privateContacts.map((c: any) => (
                       <div key={c.id || c.phoneNumber} className="flex items-center justify-between gap-3 border-b border-line/70 pb-2.5 last:border-0 last:pb-0">
                         <div>
                           <p className="text-xs font-bold text-fg">{c.fullName}</p>
-                          <p className="text-[11px] text-fg-muted">{c.relationship || 'Familiar / Tutor'}</p>
+                          <p className="text-[11px] text-fg-muted">{c.relationship || t('Familiar / Tutor', 'Familiar / Responsável', 'Family / Guardian')}</p>
                         </div>
                         <a
                           href={`tel:${c.phoneNumber}`}
@@ -428,12 +433,12 @@ export const EmergencyView: React.FC = () => {
             {decryptedData && (
               <div className="space-y-4">
                 <h4 className="text-xs font-black uppercase tracking-wider text-fg-muted">
-                  Cronología & Antecedentes
+                  {t('Cronología & Antecedentes', 'Cronologia & Antecedentes', 'Timeline & Medical History')}
                 </h4>
 
                 {decryptedData.chronicDiseases && (
                   <div className="bg-panel p-4 rounded-2xl border border-line/90">
-                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400 block mb-2">Enfermedades Crónicas & Tratamiento:</span>
+                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400 block mb-2">{t('Enfermedades Crónicas & Tratamiento:', 'Doenças Crônicas & Tratamento:', 'Chronic Diseases & Treatment:')}</span>
                     <ul className="space-y-1.5 text-xs text-fg-soft">
                       {decryptedData.chronicDiseases.map((d: any, i: number) => (
                         <li key={i} className="flex items-start gap-1.5">
@@ -449,7 +454,7 @@ export const EmergencyView: React.FC = () => {
 
                 {decryptedData.consultationsHistory && (
                   <div className="bg-panel p-4 rounded-2xl border border-line/90">
-                    <span className="text-xs font-bold text-teal-600 dark:text-teal-300 block mb-2">Historial de Consultas Médicas:</span>
+                    <span className="text-xs font-bold text-teal-600 dark:text-teal-300 block mb-2">{t('Historial de Consultas Médicas:', 'Histórico de Consultas Médicas:', 'Medical Consultation History:')}</span>
                     <div className="space-y-2.5">
                       {decryptedData.consultationsHistory.map((c: any, i: number) => (
                         <div key={i} className="text-xs border-b border-line/80 pb-2.5 last:border-0 last:pb-0">
@@ -472,8 +477,8 @@ export const EmergencyView: React.FC = () => {
             <StudiesList
               studies={medicalStudies}
               onView={(s) => setViewerStudy(s)}
-              title={`Estudios en la Nube (${medicalStudies.length})`}
-              subtitle="Historial clínico descifrado — solo para el profesional autorizado"
+              title={`${t('Estudios en la Nube', 'Exames na Nuvem', 'Test Results in the Cloud')} (${medicalStudies.length})`}
+              subtitle={t('Historial clínico descifrado — solo para el profesional autorizado', 'Histórico clínico descriptografado — apenas para o profissional autorizado', 'Decrypted medical history — for the authorized professional only')}
             />
           </div>
         )}

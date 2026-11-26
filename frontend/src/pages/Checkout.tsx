@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../utils/api';
+import { useLang, tr } from '../i18n';
 import {
   CreditCard,
   Copy,
@@ -40,7 +41,8 @@ declare global {
   }
 }
 
-const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = 'Copiar' }) => {
+const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label }) => {
+  const { t } = useLang();
   const [done, setDone] = useState(false);
   return (
     <button
@@ -56,13 +58,14 @@ const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = 
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-muted hover:bg-muted text-xs font-semibold text-fg border border-line transition-colors"
     >
       {done ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />}
-      <span>{done ? '¡Copiado!' : label}</span>
+      <span>{done ? t('¡Copiado!', 'Copiado!', 'Copied!') : (label ?? t('Copiar', 'Copiar', 'Copy'))}</span>
     </button>
   );
 };
 
 export const Checkout: React.FC = () => {
   const [params] = useSearchParams();
+  const { t } = useLang();
   const ref = params.get('ref') || '';
   const returnStatus = params.get('status');
 
@@ -73,7 +76,7 @@ export const Checkout: React.FC = () => {
 
   const fetchOrder = useCallback(async () => {
     if (!ref) {
-      setError('Falta el código de referencia (?ref=...).');
+      setError(tr('Falta el código de referencia (?ref=...).', 'Falta o código de referência (?ref=...).', 'Missing reference code (?ref=...).'));
       setLoading(false);
       return;
     }
@@ -81,7 +84,7 @@ export const Checkout: React.FC = () => {
       const { data } = await api.get(`/payments/${encodeURIComponent(ref)}`);
       setOrder(data);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'No se encontró la orden de pago.');
+      setError(err?.response?.data?.error || tr('No se encontró la orden de pago.', 'Ordem de pagamento não encontrada.', 'Payment order not found.'));
     } finally {
       setLoading(false);
     }
@@ -99,8 +102,8 @@ export const Checkout: React.FC = () => {
   useEffect(() => {
     if (order?.status === 'PAID') {
       if (poll.current) window.clearInterval(poll.current);
-      const t = window.setTimeout(() => navigate('/dashboard'), 5000);
-      return () => window.clearTimeout(t);
+      const tid = window.setTimeout(() => navigate('/dashboard'), 5000);
+      return () => window.clearTimeout(tid);
     }
   }, [order?.status, navigate]);
 
@@ -167,7 +170,7 @@ export const Checkout: React.FC = () => {
       <div className="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="rounded-3xl border border-line bg-card p-8 text-center shadow-2xl">
           <AlertTriangle className="w-12 h-12 text-amber-600 dark:text-amber-400 mx-auto mb-3" />
-          <h1 className="text-lg font-bold text-fg">Orden no disponible</h1>
+          <h1 className="text-lg font-bold text-fg">{t('Orden no disponible', 'Ordem indisponível', 'Order not available')}</h1>
           <p className="mt-1 text-sm text-fg-muted">{error}</p>
         </div>
       </div>
@@ -183,7 +186,7 @@ export const Checkout: React.FC = () => {
         <div className="inline-flex p-3 rounded-2xl bg-teal-500/10 border border-teal-500/20 text-teal-600 dark:text-teal-400 mb-3 shadow-inner">
           <CreditCard className="w-6 h-6" />
         </div>
-        <h1 className="text-2xl font-black text-fg tracking-tight">Pago de tu Bio-Pass</h1>
+        <h1 className="text-2xl font-black text-fg tracking-tight">{t('Pago de tu Bio-Pass', 'Pagamento do seu Bio-Pass', 'Your Bio-Pass payment')}</h1>
         <p className="text-xs text-fg-muted mt-1">
           Ref <span className="font-mono text-teal-600 dark:text-teal-300">{order.referenceCode}</span>
           {order.customerName ? ` · ${order.customerName}` : ''}
@@ -192,12 +195,12 @@ export const Checkout: React.FC = () => {
 
       {returnStatus === 'cancel' && !paid && (
         <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 p-3.5 text-center">
-          Cancelaste el proceso de pago. Puedes reintentar a continuación.
+          {t('Cancelaste el proceso de pago. Puedes reintentar a continuación.', 'Você cancelou o processo de pagamento. Pode tentar de novo abaixo.', 'You cancelled the payment process. You can try again below.')}
         </div>
       )}
       {(returnStatus === 'pending' || returnStatus === 'error') && !paid && (
         <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 p-3.5 text-center">
-          Recibimos tu vuelta de la pasarela. Si ya pagaste, tu Bio-Pass se activa en unos segundos apenas Bancard confirme — esta página se actualiza sola.
+          {t('Recibimos tu vuelta de la pasarela. Si ya pagaste, tu Bio-Pass se activa en unos segundos apenas Bancard confirme — esta página se actualiza sola.', 'Recebemos seu retorno do gateway. Se você já pagou, seu Bio-Pass é ativado em alguns segundos assim que a Bancard confirmar — esta página se atualiza sozinha.', 'We got you back from the payment gateway. If you already paid, your Bio-Pass activates within seconds as soon as Bancard confirms — this page updates by itself.')}
         </div>
       )}
 
@@ -206,7 +209,7 @@ export const Checkout: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-fg-muted uppercase tracking-wider font-bold">
-              {order.plan === 'ANNUAL' ? 'Plan Anual' : order.plan === 'MONTHLY' ? 'Plan Mensual' : 'Bio-Pass'}
+              {order.plan === 'ANNUAL' ? t('Plan Anual', 'Plano Anual', 'Annual Plan') : order.plan === 'MONTHLY' ? t('Plan Mensual', 'Plano Mensal', 'Monthly Plan') : 'Bio-Pass'}
             </p>
             <p className="text-3xl font-black text-fg mt-1">{order.formattedAmount}</p>
           </div>
@@ -217,25 +220,25 @@ export const Checkout: React.FC = () => {
                 : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
             }`}
           >
-            {paid ? 'PAGADO' : 'PENDIENTE'}
+            {paid ? t('PAGADO', 'PAGO', 'PAID') : t('PENDIENTE', 'PENDENTE', 'PENDING')}
           </span>
         </div>
-        <p className="mt-3 text-xs text-fg-muted font-medium">Método: {order.paymentMethod}</p>
+        <p className="mt-3 text-xs text-fg-muted font-medium">{t('Método', 'Método', 'Method')}: {order.paymentMethod}</p>
       </div>
 
       {paid ? (
         <div className="rounded-3xl border border-emerald-500/30 bg-emerald-500/[0.08] p-8 text-center shadow-2xl animate-fadeIn">
           <CheckCircle2 className="w-14 h-14 text-emerald-600 dark:text-emerald-400 mx-auto mb-3" />
-          <h2 className="text-xl font-black text-fg">¡Gracias por tu compra!</h2>
+          <h2 className="text-xl font-black text-fg">{t('¡Gracias por tu compra!', 'Obrigado pela sua compra!', 'Thank you for your purchase!')}</h2>
           <p className="mt-2 text-sm text-fg-soft leading-relaxed">
-            Tu suscripción <b>Bio-Pass</b> quedó <b>activa</b>. Recibiste el comprobante, tu QR de emergencia y el kit de stickers por WhatsApp.
+            {t('Tu suscripción', 'Sua assinatura', 'Your')} <b>Bio-Pass</b> {t('quedó', 'está', 'subscription is now')} <b>{t('activa', 'ativa', 'active')}</b>. {t('Recibiste el comprobante, tu QR de emergencia y el kit de stickers por WhatsApp.', 'Você recebeu o comprovante, seu QR de emergência e o kit de adesivos pelo WhatsApp.', 'You received the receipt, your emergency QR and the sticker kit via WhatsApp.')}
           </p>
-          <p className="mt-1 text-xs text-fg-muted">Te llevamos a tu panel…</p>
+          <p className="mt-1 text-xs text-fg-muted">{t('Te llevamos a tu panel…', 'Levando você ao seu painel…', 'Taking you to your dashboard…')}</p>
           <Link
             to="/dashboard"
             className="mt-5 inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-sm font-black shadow-lg shadow-teal-500/25"
           >
-            <span>Ir a Mi Panel ahora</span>
+            <span>{t('Ir a Mi Panel ahora', 'Ir ao Meu Painel agora', 'Go to My Dashboard now')}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -247,21 +250,20 @@ export const Checkout: React.FC = () => {
             <div className="rounded-3xl border border-line bg-card p-5 space-y-3 shadow-xl">
               <h3 className="text-sm font-bold text-fg flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                <span>Pagar con Bancard — tarjeta o QR</span>
+                <span>{t('Pagar con Bancard — tarjeta o QR', 'Pagar com Bancard — cartão ou QR', 'Pay with Bancard — card or QR')}</span>
               </h3>
               {!bancard && !bancardErr && (
-                <p className="text-xs text-fg-muted flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" />Generando pago seguro…</p>
+                <p className="text-xs text-fg-muted flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" />{t('Generando pago seguro…', 'Gerando pagamento seguro…', 'Generating secure payment…')}</p>
               )}
               {bancardErr && (
-                <p className="text-xs text-rose-600 dark:text-rose-400">No se pudo iniciar el pago con Bancard. Reintentá en unos minutos o usá la transferencia SIPAP de abajo.</p>
+                <p className="text-xs text-rose-600 dark:text-rose-400">{t('No se pudo iniciar el pago con Bancard. Reintentá en unos minutos o usá la transferencia SIPAP de abajo.', 'Não foi possível iniciar o pagamento com a Bancard. Tente de novo em alguns minutos ou use a transferência SIPAP abaixo.', 'Could not start the Bancard payment. Try again in a few minutes or use the SIPAP transfer below.')}</p>
               )}
               {bancard && (
                 <>
                   {/* Bancard dibuja acá su propio formulario de tarjeta + su QR real de pago */}
                   <div id="bancard-container" className="min-h-[420px] w-full rounded-xl overflow-hidden bg-white" />
                   <p className="text-[11px] text-fg-muted">
-                    Pagá con tarjeta o escaneá el QR que aparece en el formulario de arriba con la app de tu banco.
-                    Al terminar, esta página se actualiza sola. ¿No cargó? Usá la transferencia SIPAP de abajo.
+                    {t('Pagá con tarjeta o escaneá el QR que aparece en el formulario de arriba con la app de tu banco. Al terminar, esta página se actualiza sola. ¿No cargó? Usá la transferencia SIPAP de abajo.', 'Pague com cartão ou escaneie o QR do formulário acima com o app do seu banco. Ao terminar, esta página se atualiza sozinha. Não carregou? Use a transferência SIPAP abaixo.', 'Pay by card or scan the QR shown in the form above with your banking app. When done, this page updates by itself. Did not load? Use the SIPAP transfer below.')}
                   </p>
                 </>
               )}
@@ -273,7 +275,7 @@ export const Checkout: React.FC = () => {
             <div className="rounded-3xl border border-line bg-card p-6 space-y-4 shadow-xl">
               <h3 className="text-sm font-bold text-fg flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                <span>Pagar con PIX Instantáneo</span>
+                <span>{t('Pagar con PIX Instantáneo', 'Pagar com PIX Instantâneo', 'Pay with Instant PIX')}</span>
               </h3>
               {order.pixQrImage && (
                 <div className="bg-white p-3 rounded-2xl w-fit mx-auto shadow-md">
@@ -281,16 +283,16 @@ export const Checkout: React.FC = () => {
                 </div>
               )}
               <div>
-                <p className="text-[11px] text-fg-muted mb-1 font-semibold">Código PIX Copia y Pega:</p>
+                <p className="text-[11px] text-fg-muted mb-1 font-semibold">{t('Código PIX Copia y Pega:', 'Código PIX Copia e Cola:', 'PIX Copy & Paste code:')}</p>
                 <code className="block text-[10px] break-all bg-panel border border-line rounded-xl p-3 text-fg-soft font-mono">
                   {order.pixPayload}
                 </code>
                 <div className="mt-2.5">
-                  <CopyButton text={order.pixPayload} label="Copiar Código PIX" />
+                  <CopyButton text={order.pixPayload} label={t('Copiar Código PIX', 'Copiar Código PIX', 'Copy PIX Code')} />
                 </div>
               </div>
               <p className="text-[11px] text-fg-muted">
-                Clave PIX: <span className="font-mono text-teal-600 dark:text-teal-300 font-bold">{order.pixKey}</span>. Acreditación automática en 5 segundos.
+                {t('Clave PIX', 'Chave PIX', 'PIX key')}: <span className="font-mono text-teal-600 dark:text-teal-300 font-bold">{order.pixKey}</span>. {t('Acreditación automática en 5 segundos.', 'Crédito automático em 5 segundos.', 'Automatic crediting within 5 seconds.')}
               </p>
             </div>
           )}
@@ -300,17 +302,17 @@ export const Checkout: React.FC = () => {
             <div className="rounded-3xl border border-line bg-card p-6 space-y-3 shadow-xl">
               <h3 className="text-sm font-bold text-fg flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                <span>{order.currency === 'USD' ? 'PayPal / Zelle' : 'Transferencia SIPAP / Tigo Money'}</span>
+                <span>{order.currency === 'USD' ? 'PayPal / Zelle' : t('Transferencia SIPAP / Tigo Money', 'Transferência SIPAP / Tigo Money', 'SIPAP / Tigo Money transfer')}</span>
               </h3>
               <pre className="text-xs whitespace-pre-wrap bg-panel border border-line rounded-xl p-3.5 text-fg-soft font-mono leading-relaxed">
                 {order.aliasInfo}
               </pre>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <CopyButton text={order.aliasInfo} label={order.currency === 'USD' ? 'Copy details' : 'Copiar Datos SIPAP'} />
+                <CopyButton text={order.aliasInfo} label={order.currency === 'USD' ? t('Copiar datos', 'Copiar dados', 'Copy details') : t('Copiar Datos SIPAP', 'Copiar Dados SIPAP', 'Copy SIPAP details')} />
                 <span className="text-[11px] text-fg-muted">
                   {order.currency === 'USD'
-                    ? 'Send your receipt via WhatsApp for manual confirmation.'
-                    : 'Envía el comprobante por WhatsApp para confirmación manual si no usas Bancard.'}
+                    ? t('Enviá el comprobante por WhatsApp para confirmación manual.', 'Envie o comprovante pelo WhatsApp para confirmação manual.', 'Send your receipt via WhatsApp for manual confirmation.')
+                    : t('Envía el comprobante por WhatsApp para confirmación manual si no usas Bancard.', 'Envie o comprovante pelo WhatsApp para confirmação manual se não usar a Bancard.', 'Send the receipt via WhatsApp for manual confirmation if you do not use Bancard.')}
                 </span>
               </div>
             </div>
@@ -318,7 +320,7 @@ export const Checkout: React.FC = () => {
 
           <p className="text-center text-[11px] text-fg-muted flex items-center justify-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600 dark:text-teal-400" />
-            <span>Esperando confirmación automática del pago…</span>
+            <span>{t('Esperando confirmación automática del pago…', 'Aguardando confirmação automática do pagamento…', 'Waiting for automatic payment confirmation…')}</span>
           </p>
 
           {import.meta.env.DEV && (
@@ -329,7 +331,7 @@ export const Checkout: React.FC = () => {
               }}
               className="w-full py-2.5 rounded-xl border border-dashed border-teal-500/40 bg-teal-500/10 text-teal-600 dark:text-teal-300 text-xs font-semibold hover:bg-teal-500/20 transition-colors"
             >
-              🧪 Simular confirmación de pago (Solo Desarrollo)
+              🧪 {t('Simular confirmación de pago (Solo Desarrollo)', 'Simular confirmação de pagamento (Só Desenvolvimento)', 'Simulate payment confirmation (Development only)')}
             </button>
           )}
         </>
@@ -337,7 +339,7 @@ export const Checkout: React.FC = () => {
 
       <p className="text-center text-[11px] text-fg-muted flex items-center justify-center gap-1.5">
         <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-        <span>Pago procesado con cifrado seguro · Doorway Cortex Bio-Pass</span>
+        <span>{t('Pago procesado con cifrado seguro', 'Pagamento processado com criptografia segura', 'Payment processed with secure encryption')} · Doorway Cortex Bio-Pass</span>
       </p>
     </div>
   );

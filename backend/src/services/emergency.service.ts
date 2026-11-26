@@ -4,7 +4,7 @@ import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
 import { parseMedications, medicationConflicts } from './medication.util';
 import { config } from '../config';
-import { pick, fmtTimeFor } from '../config/i18n';
+import { pick, fmtTimeFor, T } from '../config/i18n';
 
 export interface EmergencyAccessData {
   user: {
@@ -206,8 +206,8 @@ export class EmergencyService {
         fullName: user.fullName || 'Titular Bio-Pass',
         bloodType: user.bloodType || 'O Positivo (O+)',
         emergencyConditions: conditions,
-        severeAllergies: user.severeAllergies || 'Ninguna registrada',
-        contraindicatedMeds: user.contraindicatedMeds || 'Ninguno registrado',
+        severeAllergies: user.severeAllergies || T('Ninguna registrada', 'Nenhuma registrada', 'None recorded'),
+        contraindicatedMeds: user.contraindicatedMeds || T('Ninguno registrado', 'Nenhum registrado', 'None recorded'),
         currentMedications: medications.map((m) => ({ name: m.name, dose: m.dose, frequency: m.frequency })),
         medicationAlerts: medicationConflicts(medications, user.severeAllergies, user.contraindicatedMeds),
         medicationSchedule,

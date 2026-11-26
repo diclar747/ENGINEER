@@ -6,6 +6,7 @@ import { OtpService } from '../services/otp.service';
 import { BotStateMachine } from '../whatsapp/bot-state-machine';
 import { NiroService } from '../services/niro.service';
 import { config } from '../config';
+import { T } from '../config/i18n';
 
 export class AuthController {
   /**
@@ -24,11 +25,11 @@ export class AuthController {
 
     const cleanPhone = (phoneNumber || '').replace(/[^0-9]/g, '');
     if (!/^\d{7,15}$/.test(cleanPhone)) {
-      res.status(400).json({ error: 'Número de teléfono inválido (formato internacional, 7-15 dígitos).' });
+      res.status(400).json({ error: T('Número de teléfono inválido (formato internacional, 7-15 dígitos).', 'Número de telefone inválido (formato internacional, 7 a 15 dígitos).', 'Invalid phone number (international format, 7-15 digits).') });
       return;
     }
     if (!message && !file) {
-      res.status(400).json({ error: 'Enviá una respuesta o un archivo.' });
+      res.status(400).json({ error: T('Enviá una respuesta o un archivo.', 'Envie uma resposta ou um arquivo.', 'Send an answer or a file.') });
       return;
     }
 
@@ -78,7 +79,7 @@ export class AuthController {
         } : null,
       });
     } catch (err: any) {
-      res.status(500).json({ error: 'Error en el motor de registro', details: err.message });
+      res.status(500).json({ error: T('Error en el motor de registro', 'Erro no mecanismo de cadastro', 'Registration engine error'), details: err.message });
     }
   }
   /**
@@ -88,7 +89,7 @@ export class AuthController {
   public static async requestOtp(req: Request, res: Response): Promise<void> {
     const { phoneNumber } = req.body;
     if (!phoneNumber) {
-      res.status(400).json({ error: 'Phone number is required' });
+      res.status(400).json({ error: T('El número de teléfono es obligatorio', 'O número de telefone é obrigatório', 'Phone number is required') });
       return;
     }
 
@@ -103,8 +104,8 @@ export class AuthController {
       channel: dispatch.channel,
       message:
         dispatch.channel === 'whatsapp'
-          ? `Te enviamos un código por WhatsApp al ${cleanPhone}.`
-          : `Código generado para ${cleanPhone} (el bot de WhatsApp no está vinculado; revisá el log del servidor).`,
+          ? T(`Te enviamos un código por WhatsApp al ${cleanPhone}.`, `Enviamos um código pelo WhatsApp para ${cleanPhone}.`, `We sent you a code via WhatsApp to ${cleanPhone}.`)
+          : T(`Código generado para ${cleanPhone} (el bot de WhatsApp no está vinculado; revisá el log del servidor).`, `Código gerado para ${cleanPhone} (o bot do WhatsApp não está vinculado; verifique o log do servidor).`, `Code generated for ${cleanPhone} (the WhatsApp bot is not linked; check the server log).`),
       expiresAt: dispatch.expiresAt,
       registered: !!user,
       // Only ever surfaced in development, even if OTP_DEV_ECHO is left on elsewhere.
@@ -119,7 +120,7 @@ export class AuthController {
     const { phoneNumber, pin, code } = req.body;
     const cleanPhone = (phoneNumber || '').replace(/[^0-9]/g, '');
     if (!cleanPhone || !pin) {
-      res.status(400).json({ error: 'Telefono y PIN son obligatorios' });
+      res.status(400).json({ error: T('Telefono y PIN son obligatorios', 'Telefone e PIN são obrigatórios', 'Phone number and PIN are required') });
       return;
     }
 
@@ -129,12 +130,12 @@ export class AuthController {
     const requireOtp = process.env.REQUIRE_LOGIN_OTP === 'true' || !!code;
     if (requireOtp) {
       if (!code) {
-        res.status(400).json({ error: 'Falta el código de verificación (OTP).', needOtp: true });
+        res.status(400).json({ error: T('Falta el código de verificación (OTP).', 'Falta o código de verificação (OTP).', 'The verification code (OTP) is missing.'), needOtp: true });
         return;
       }
       const otp = await OtpService.verify(cleanPhone, String(code), 'LOGIN');
       if (!otp.ok) {
-        res.status(401).json({ error: otp.reason || 'Código de verificación inválido.', needOtp: true });
+        res.status(401).json({ error: otp.reason || T('Código de verificación inválido.', 'Código de verificação inválido.', 'Invalid verification code.'), needOtp: true });
         return;
       }
     }
@@ -146,13 +147,13 @@ export class AuthController {
     if (!user || !user.pinHash) {
       res.status(404).json({
         error:
-          'No encontramos ese número. Si ya te registraste por WhatsApp, escribile al bot *VINCULAR* para asociar tu número real al login (algunos WhatsApp no le pasan el número al chat). Si todavía no te registraste, escribile al bot para empezar.',
+          T('No encontramos ese número. Si ya te registraste por WhatsApp, escribile al bot *VINCULAR* para asociar tu número real al login (algunos WhatsApp no le pasan el número al chat). Si todavía no te registraste, escribile al bot para empezar.', 'Não encontramos esse número. Se você já se cadastrou pelo WhatsApp, envie *VINCULAR* ao bot para associar seu número real ao login (alguns WhatsApp não repassam o número ao chat). Se ainda não se cadastrou, escreva ao bot para começar.', 'We could not find that number. If you already signed up via WhatsApp, send *VINCULAR* to the bot to link your real number to the login (some WhatsApp accounts do not share the number with the chat). If you have not signed up yet, message the bot to get started.'),
       });
       return;
     }
     if (user.pinLockedUntil && user.pinLockedUntil > new Date()) {
       const mins = Math.ceil((user.pinLockedUntil.getTime() - Date.now()) / 60000);
-      res.status(429).json({ error: `Demasiados intentos. Reintenta en ${mins} min.` });
+      res.status(429).json({ error: T(`Demasiados intentos. Reintenta en ${mins} min.`, `Muitas tentativas. Tente novamente em ${mins} min.`, `Too many attempts. Try again in ${mins} min.`) });
       return;
     }
     const ok = await ZeroKnowledgeSecurity.verifyPin(pin, user.pinHash);
@@ -163,7 +164,7 @@ export class AuthController {
         where: { id: user.id },
         data: { failedPinAttempts: lock ? 0 : attempts, pinLockedUntil: lock ? new Date(Date.now() + 15 * 60000) : null },
       });
-      res.status(401).json({ error: lock ? 'PIN incorrecto 5 veces. Bloqueado 15 minutos.' : `PIN incorrecto (intento ${attempts}/5).` });
+      res.status(401).json({ error: lock ? T('PIN incorrecto 5 veces. Bloqueado 15 minutos.', 'PIN incorreto 5 vezes. Bloqueado por 15 minutos.', 'Wrong PIN 5 times. Locked for 15 minutes.') : T(`PIN incorrecto (intento ${attempts}/5).`, `PIN incorreto (tentativa ${attempts}/5).`, `Wrong PIN (attempt ${attempts}/5).`) });
       return;
     }
     if (user.failedPinAttempts > 0 || user.pinLockedUntil) {
@@ -177,13 +178,14 @@ export class AuthController {
         bloodType: user.bloodType, emergencyConditions: user.emergencyConditions, severeAllergies: user.severeAllergies,
         contraindicatedMeds: user.contraindicatedMeds, address: user.address, email: user.email,
         status: user.status, emergencyToken: user.emergencyToken, encryptionSalt: user.encryptionSalt,
+        language: user.language,
       },
     });
   }
 
   public static async getProfile(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
 
@@ -197,7 +199,7 @@ export class AuthController {
     });
 
     if (!user) {
-      res.status(404).json({ error: 'User not found' });
+      res.status(404).json({ error: T('Usuario no encontrado', 'Usuário não encontrado', 'User not found') });
       return;
     }
 
@@ -213,16 +215,16 @@ export class AuthController {
    * se actualiza el hash de verificación.
    */
   public static async changePin(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const { currentPin, newPin, encryptedMedicalBlob } = req.body;
     if (!/^\d{4}$/.test(String(newPin || ''))) {
-      res.status(400).json({ error: 'El PIN nuevo debe tener exactamente 4 números.' });
+      res.status(400).json({ error: T('El PIN nuevo debe tener exactamente 4 números.', 'O novo PIN deve ter exatamente 4 números.', 'The new PIN must have exactly 4 digits.') });
       return;
     }
     const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
-    if (!user || !user.pinHash) { res.status(404).json({ error: 'Cuenta no encontrada.' }); return; }
+    if (!user || !user.pinHash) { res.status(404).json({ error: T('Cuenta no encontrada.', 'Conta não encontrada.', 'Account not found.') }); return; }
     const ok = await ZeroKnowledgeSecurity.verifyPin(String(currentPin || ''), user.pinHash);
-    if (!ok) { res.status(401).json({ error: 'El PIN actual es incorrecto.' }); return; }
+    if (!ok) { res.status(401).json({ error: T('El PIN actual es incorrecto.', 'O PIN atual está incorreto.', 'The current PIN is incorrect.') }); return; }
 
     const newPinHash = await ZeroKnowledgeSecurity.hashPin(String(newPin));
     await prisma.user.update({
@@ -240,38 +242,38 @@ export class AuthController {
    * lo controla). No toca `phoneNumber` todavía — eso pasa en `confirmPhoneChange`.
    */
   public static async requestPhoneChange(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const cleanPhone = String(req.body?.newPhone || '').replace(/[^0-9]/g, '');
     if (!/^\d{7,15}$/.test(cleanPhone)) {
-      res.status(400).json({ error: 'Número inválido. Formato internacional (ej: 595981123456).' });
+      res.status(400).json({ error: T('Número inválido. Formato internacional (ej: 595981123456).', 'Número inválido. Formato internacional (ex.: 595981123456).', 'Invalid number. International format (e.g. 595981123456).') });
       return;
     }
     const clash = await prisma.user.findFirst({ where: { phoneNumber: cleanPhone, NOT: { id: req.user.userId } } });
-    if (clash) { res.status(409).json({ error: 'Ya hay otra cuenta con ese número.' }); return; }
+    if (clash) { res.status(409).json({ error: T('Ya hay otra cuenta con ese número.', 'Já existe outra conta com esse número.', 'Another account already uses that number.') }); return; }
 
     const dispatch = await OtpService.createAndSend(cleanPhone, 'PROFILE_CHANGE');
     res.json({
       success: true,
       channel: dispatch.channel,
-      message: `Te enviamos un código por WhatsApp al ${cleanPhone} para confirmar el cambio.`,
+      message: T(`Te enviamos un código por WhatsApp al ${cleanPhone} para confirmar el cambio.`, `Enviamos um código pelo WhatsApp para ${cleanPhone} para confirmar a alteração.`, `We sent a code via WhatsApp to ${cleanPhone} to confirm the change.`),
       devOtp: config.env === 'development' ? dispatch.devCode : undefined,
     });
   }
 
   /** Paso 2: confirma el código enviado al número nuevo y recién ahí lo aplica. */
   public static async confirmPhoneChange(req: AuthenticatedRequest, res: Response): Promise<void> {
-    if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
     const cleanPhone = String(req.body?.newPhone || '').replace(/[^0-9]/g, '');
     const code = String(req.body?.code || '');
     if (!/^\d{7,15}$/.test(cleanPhone) || !code) {
-      res.status(400).json({ error: 'Faltan datos.' });
+      res.status(400).json({ error: T('Faltan datos.', 'Faltam dados.', 'Missing data.') });
       return;
     }
     const otp = await OtpService.verify(cleanPhone, code, 'PROFILE_CHANGE');
-    if (!otp.ok) { res.status(401).json({ error: otp.reason || 'Código incorrecto.' }); return; }
+    if (!otp.ok) { res.status(401).json({ error: otp.reason || T('Código incorrecto.', 'Código incorreto.', 'Incorrect code.') }); return; }
 
     const clash = await prisma.user.findFirst({ where: { phoneNumber: cleanPhone, NOT: { id: req.user.userId } } });
-    if (clash) { res.status(409).json({ error: 'Ya hay otra cuenta con ese número.' }); return; }
+    if (clash) { res.status(409).json({ error: T('Ya hay otra cuenta con ese número.', 'Já existe outra conta com esse número.', 'Another account already uses that number.') }); return; }
 
     const user = await prisma.user.update({ where: { id: req.user.userId }, data: { phoneNumber: cleanPhone } });
     res.json({ success: true, phoneNumber: user.phoneNumber });

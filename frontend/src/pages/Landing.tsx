@@ -9,6 +9,7 @@ import {
 import { api, API_BASE_URL } from '../utils/api';
 import { SUPPORT_EMAIL, supportMailto } from '../utils/support';
 import './Landing.css';
+import { useLang, LANGS, type Lang } from '../i18n';
 
 type Region = 'paraguay' | 'brasil' | 'usa';
 type PriceInfo = {
@@ -16,12 +17,7 @@ type PriceInfo = {
 };
 type Prices = Record<Region, PriceInfo>;
 
-type Lang = 'es' | 'pt' | 'en';
-const LANGS: { id: Lang; flag: string; label: string }[] = [
-  { id: 'es', flag: '🇵🇾', label: 'Español' },
-  { id: 'pt', flag: '🇧🇷', label: 'Português' },
-  { id: 'en', flag: '🇬🇧', label: 'English' },
-];
+// Idioma compartido con el resto de la web (ver src/i18n.tsx).
 
 type Dict = {
   waText: string;
@@ -307,23 +303,13 @@ function nl2br(s: string) {
   return s.split('\n').flatMap((part, i) => (i === 0 ? [part] : [<br key={i} />, part]));
 }
 
-function initialLang(): Lang {
-  try {
-    const saved = localStorage.getItem('biopass_lang');
-    if (saved === 'es' || saved === 'pt' || saved === 'en') return saved;
-  } catch { /* ignore */ }
-  const nav = (navigator.language || '').toLowerCase();
-  if (nav.startsWith('pt')) return 'pt';
-  if (nav.startsWith('en')) return 'en';
-  return 'es';
-}
 
 export function Landing() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [region, setRegion] = useState<Region>('paraguay');
   const [prices, setPrices] = useState<Prices | null>(null);
   const [waNumber, setWaNumber] = useState('595986338888'); // número del bot conectado (fallback)
-  const [lang, setLang] = useState<Lang>(initialLang);
+  const { lang, setLang } = useLang();
   const hasSession = Boolean(localStorage.getItem('biopass_token'));
   const t = T[lang];
 
@@ -338,12 +324,7 @@ export function Landing() {
     return () => { mounted = false; };
   }, []);
 
-  const changeLang = (l: Lang) => {
-    setLang(l);
-    try { localStorage.setItem('biopass_lang', l); } catch { /* ignore */ }
-    try { document.documentElement.lang = l; } catch { /* ignore */ }
-  };
-  useEffect(() => { try { document.documentElement.lang = lang; } catch { /* ignore */ } }, [lang]);
+  const changeLang = (l: Lang) => setLang(l);
 
   const waHref = `https://wa.me/${waNumber.replace(/\D/g, '')}?text=${encodeURIComponent(t.waText)}`;
   const closeMenu = () => setMenuOpen(false);

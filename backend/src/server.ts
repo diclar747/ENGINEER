@@ -11,6 +11,7 @@ import { CronService } from './services/cron.service';
 import { PushService } from './services/push.service';
 import { globalLimiter } from './security/rate-limit';
 import { uploadsGuard } from './security/signed-url';
+import { runWithLang, uiLang } from './config/i18n';
 
 const app = express();
 
@@ -33,6 +34,12 @@ app.use(
     credentials: !corsOrigins.includes('*'),
   })
 );
+// Idioma del pedido: la web manda `X-Lang` (es/pt/en); si no, Accept-Language.
+// Los textos armados con T(es, pt, en) durante el pedido salen en ese idioma.
+app.use((req, _res, next) => {
+  const raw = (req.headers['x-lang'] as string) || String(req.headers['accept-language'] || '').split(',')[0];
+  runWithLang(() => next(), uiLang(raw));
+});
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/api', globalLimiter);

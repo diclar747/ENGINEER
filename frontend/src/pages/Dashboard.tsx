@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../utils/api';
 import { useToast } from '../components/ui/Feedback';
+import { useLang } from '../i18n';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   HeartPulse,
@@ -52,6 +53,7 @@ const parseMeds = (raw: unknown): Medication[] => {
 
 export const Dashboard: React.FC = () => {
   const toast = useToast();
+  const { t } = useLang();
   const [user, setUser] = useState<any>(null);
   const [viewerStudy, setViewerStudy] = useState<{ title: string; fileUrl: string } | null>(null);
   const [studies, setStudies] = useState<any[]>([]);
@@ -108,14 +110,16 @@ export const Dashboard: React.FC = () => {
     if (uploaded.length) {
       setStudies((prev) => [...uploaded, ...prev]);
       toast.success(
-        uploaded.length === 1 ? 'Estudio subido y procesado.' : `${uploaded.length} estudios subidos y procesados.`
+        uploaded.length === 1
+          ? t('Estudio subido y procesado.', 'Exame enviado e processado.', 'Test result uploaded and processed.')
+          : t(`${uploaded.length} estudios subidos y procesados.`, `${uploaded.length} exames enviados e processados.`, `${uploaded.length} test results uploaded and processed.`)
       );
     }
     if (failed.length) {
       toast.error(
         failed.length === 1
-          ? `Error subiendo estudio: ${failed[0]}`
-          : `${failed.length} de ${files.length} archivos fallaron:\n${failed.join('\n')}`
+          ? t(`Error subiendo estudio: ${failed[0]}`, `Erro ao enviar exame: ${failed[0]}`, `Error uploading test result: ${failed[0]}`)
+          : t(`${failed.length} de ${files.length} archivos fallaron:\n${failed.join('\n')}`, `${failed.length} de ${files.length} arquivos falharam:\n${failed.join('\n')}`, `${failed.length} of ${files.length} files failed:\n${failed.join('\n')}`)
       );
     }
     setUploading(false);
@@ -126,7 +130,7 @@ export const Dashboard: React.FC = () => {
   // se quedaba en el primer paso pensando que ya había descargado algo.
   const triggerExportDownload = async (downloadUrl: string, filename: string) => {
     const res = await fetch(downloadUrl);
-    if (!res.ok) throw new Error('No se pudo descargar el archivo generado.');
+    if (!res.ok) throw new Error(t('No se pudo descargar el archivo generado.', 'Não foi possível baixar o arquivo gerado.', 'Could not download the generated file.'));
     const blob = await res.blob();
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -174,9 +178,9 @@ export const Dashboard: React.FC = () => {
     try {
       const res = await api.put('/medical/profile', { currentMedications: next });
       setUser((u: any) => ({ ...u, currentMedications: res.data?.user?.currentMedications ?? next }));
-      toast.success('Medicación actualizada.');
+      toast.success(t('Medicación actualizada.', 'Medicação atualizada.', 'Medication updated.'));
     } catch (err: any) {
-      toast.error('No se pudo guardar la medicación: ' + (err?.response?.data?.error || err.message));
+      toast.error(t('No se pudo guardar la medicación: ', 'Não foi possível salvar a medicação: ', 'Could not save the medication: ') + (err?.response?.data?.error || err.message));
     }
   };
 
@@ -186,8 +190,8 @@ export const Dashboard: React.FC = () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Bio-Pass de ${user?.fullName || 'Emergencia'}`,
-          text: `Ficha médica y rescate Bio-Pass de ${user?.fullName || ''}`,
+          title: t(`Bio-Pass de ${user?.fullName || 'Emergencia'}`, `Bio-Pass de ${user?.fullName || 'Emergência'}`, `Bio-Pass of ${user?.fullName || 'Emergency'}`),
+          text: t(`Ficha médica y rescate Bio-Pass de ${user?.fullName || ''}`, `Ficha médica e de resgate Bio-Pass de ${user?.fullName || ''}`, `Bio-Pass medical and rescue record of ${user?.fullName || ''}`),
           url: emergencyUrl,
         });
       } catch {
@@ -212,7 +216,7 @@ export const Dashboard: React.FC = () => {
         <div className="w-14 h-14 rounded-2xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center animate-pulse mb-3">
           <HeartPulse className="w-7 h-7 text-teal-600 dark:text-teal-400" />
         </div>
-        <p className="text-sm font-semibold text-fg-soft">Cargando Bóveda Bio-Pass...</p>
+        <p className="text-sm font-semibold text-fg-soft">{t('Cargando Bóveda Bio-Pass...', 'Carregando Cofre Bio-Pass...', 'Loading Bio-Pass Vault...')}</p>
       </div>
     );
   }
@@ -231,10 +235,20 @@ export const Dashboard: React.FC = () => {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black text-fg tracking-tight truncate">
-                {stripAsterisks(user?.fullName) || 'Mi Pasaporte Bio-Pass'}
+                {stripAsterisks(user?.fullName) || t('Mi Pasaporte Bio-Pass', 'Meu Passaporte Bio-Pass', 'My Bio-Pass Passport')}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-xs font-bold">
-                {user?.status || 'ACTIVO'}
+                {(() => {
+                  const st = user?.status || 'ACTIVE';
+                  const labels: Record<string, string> = {
+                    ACTIVE: t('ACTIVO', 'ATIVO', 'ACTIVE'),
+                    PENDING_PAYMENT: t('PAGO PENDIENTE', 'PAGAMENTO PENDENTE', 'PAYMENT PENDING'),
+                    EXPIRED: t('VENCIDO', 'VENCIDO', 'EXPIRED'),
+                    CANCELLED: t('EN ESPERA', 'EM ESPERA', 'ON HOLD'),
+                    PAUSED: t('EN PAUSA', 'PAUSADO', 'PAUSED'),
+                  };
+                  return labels[st] || st;
+                })()}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-soft mt-2 font-medium">
@@ -242,10 +256,10 @@ export const Dashboard: React.FC = () => {
                 <Phone className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" /> {user?.phoneNumber}
               </span>
               <span className="text-fg-muted">•</span>
-              <span>CI: {user?.ciNumber || '4.892.310'}</span>
+              <span>{t('CI', 'Documento', 'ID')}: {user?.ciNumber || '4.892.310'}</span>
               <span className="text-fg-muted">•</span>
               <span className="px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-300 font-bold">
-                RH: {user?.bloodType || 'O+'}
+                {t('RH', 'RH', 'Blood')}: {user?.bloodType || 'O+'}
               </span>
             </div>
           </div>
@@ -258,7 +272,7 @@ export const Dashboard: React.FC = () => {
             className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-muted hover:bg-muted active:scale-95 text-fg text-xs font-bold border border-line transition-all"
           >
             <ExternalLink className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>Ficha Pública</span>
+            <span>{t('Ficha Pública', 'Ficha Pública', 'Public Record')}</span>
           </Link>
 
           <button
@@ -266,7 +280,7 @@ export const Dashboard: React.FC = () => {
             className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-muted hover:bg-muted active:scale-95 text-fg text-xs font-bold border border-line transition-all"
           >
             {copied ? <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> : <Share2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />}
-            <span>{copied ? '¡Copiado!' : 'Compartir'}</span>
+            <span>{copied ? t('¡Copiado!', 'Copiado!', 'Copied!') : t('Compartir', 'Compartilhar', 'Share')}</span>
           </button>
 
           <button
@@ -275,7 +289,7 @@ export const Dashboard: React.FC = () => {
             className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-60 text-white text-xs font-black shadow-lg shadow-teal-500/25 transition-all active:scale-95"
           >
             {exportAutoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            <span>{exportAutoLoading ? 'Generando…' : 'Descargar Historial'}</span>
+            <span>{exportAutoLoading ? t('Generando…', 'Gerando…', 'Generating…') : t('Descargar Historial', 'Baixar Histórico', 'Download History')}</span>
           </button>
         </div>
       </div>
@@ -284,14 +298,14 @@ export const Dashboard: React.FC = () => {
       {exportResult && (
         <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-fadeIn">
           <div>
-            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-300">📦 La descarga ya arrancó sola</p>
-            <p className="text-xs text-fg-soft mt-0.5">Contraseña de apertura: Tu PIN de 4 dígitos. Expira en 24 horas.</p>
+            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-300">📦 {t('La descarga ya arrancó sola', 'O download já começou sozinho', 'The download started automatically')}</p>
+            <p className="text-xs text-fg-soft mt-0.5">{t('Contraseña de apertura: Tu PIN de 4 dígitos. Expira en 24 horas.', 'Senha de abertura: seu PIN de 4 dígitos. Expira em 24 horas.', 'Opening password: your 4-digit PIN. Expires in 24 hours.')}</p>
           </div>
           <button
             onClick={() => triggerExportDownload(exportResult.downloadUrl, exportResult.filename)}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shrink-0"
           >
-            ¿No bajó nada? Reintentar
+            {t('¿No bajó nada? Reintentar', 'Não baixou nada? Tentar de novo', 'Nothing downloaded? Retry')}
           </button>
         </div>
       )}
@@ -310,9 +324,9 @@ export const Dashboard: React.FC = () => {
           <div className="w-12 h-12 rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-3">
             <QrCode className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-fg">Tu Código QR de Rescate</h3>
+          <h3 className="text-base font-bold text-fg">{t('Tu Código QR de Rescate', 'Seu Código QR de Resgate', 'Your Rescue QR Code')}</h3>
           <p className="text-xs text-fg-muted mt-1 mb-4">
-            Escaneo instantáneo sin aplicación en cualquier teléfono
+            {t('Escaneo instantáneo sin aplicación en cualquier teléfono', 'Leitura instantânea sem aplicativo em qualquer celular', 'Instant scan with no app on any phone')}
           </p>
 
           <div className="p-4 bg-white rounded-2xl shadow-xl border border-slate-200 hover:scale-105 transition-transform">
@@ -325,14 +339,14 @@ export const Dashboard: React.FC = () => {
               className="flex-1 min-w-[120px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-muted hover:bg-muted text-fg text-xs font-semibold border border-line transition-colors"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copiado' : 'Copiar Link'}</span>
+              <span>{copied ? t('Copiado', 'Copiado', 'Copied') : t('Copiar Link', 'Copiar Link', 'Copy Link')}</span>
             </button>
             <Link
               to="/stickers"
               className="flex-1 min-w-[120px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600/20 hover:bg-teal-600/30 text-teal-600 dark:text-teal-300 text-xs font-bold border border-teal-500/30 transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span>Imprimir Kit</span>
+              <span>{t('Imprimir Kit', 'Imprimir Kit', 'Print Kit')}</span>
             </Link>
           </div>
         </div>
@@ -340,9 +354,9 @@ export const Dashboard: React.FC = () => {
         {/* Clinical Overview & Rescue Badges */}
         <div className="lg:col-span-2 space-y-6">
           <Section
-            title="Condiciones de Rescate Declaradas"
+            title={t('Condiciones de Rescate Declaradas', 'Condições de Resgate Declaradas', 'Declared Rescue Conditions')}
             icon={<HeartPulse className="w-4 h-4" />}
-            right={<span className="text-teal-600 dark:text-teal-400 font-semibold flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Ficha Médica</span>}
+            right={<span className="text-teal-600 dark:text-teal-400 font-semibold flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> {t('Ficha Médica', 'Ficha Médica', 'Medical Record')}</span>}
           >
             <RiskBadges
               conditions={user?.emergencyConditions}
@@ -374,8 +388,8 @@ export const Dashboard: React.FC = () => {
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         onSubmit={handleExportSubmit}
-        title="Descargar Bóveda Cifrada"
-        description="Ingresa tu PIN de 4 dígitos para autorizar el empaquetado seguro de todos tus datos clínicos en un ZIP protegido."
+        title={t('Descargar Bóveda Cifrada', 'Baixar Cofre Criptografado', 'Download Encrypted Vault')}
+        description={t('Ingresa tu PIN de 4 dígitos para autorizar el empaquetado seguro de todos tus datos clínicos en un ZIP protegido.', 'Digite seu PIN de 4 dígitos para autorizar o empacotamento seguro de todos os seus dados clínicos em um ZIP protegido.', 'Enter your 4-digit PIN to authorize the secure packaging of all your clinical data into a protected ZIP.')}
       />
     </div>
   );

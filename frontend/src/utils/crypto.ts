@@ -2,6 +2,7 @@
  * Zero-Knowledge Client-Side Cryptography Utility
  * Uses the Web Crypto API for standard PBKDF2 key derivation and AES-256-GCM decryption
  */
+import { tr } from '../i18n';
 
 export interface EncryptedPayload {
   iv: string;         // Base64
@@ -138,7 +139,7 @@ export class ClientCrypto {
       }
     } catch (err: any) {
       console.error('Client decryption error:', err);
-      throw new Error('PIN incorrecto o no se pudo descifrar la información médica.');
+      throw new Error(tr('PIN incorrecto o no se pudo descifrar la información médica.', 'PIN incorreto ou não foi possível descriptografar as informações médicas.', 'Wrong PIN or the medical information could not be decrypted.'));
     }
   }
 }

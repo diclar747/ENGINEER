@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/api';
 import { CreditCard, CheckCircle2, Loader2, ArrowRight, ShieldCheck, Sparkles, Check } from 'lucide-react';
 import { stripAsterisks } from '../utils/textFormat';
+import { useLang } from '../i18n';
 
 type Country = 'PARAGUAY' | 'BRASIL' | 'USA';
 type Plan = 'MONTHLY' | 'ANNUAL';
 
 export const Payments: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useLang();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [country, setCountry] = useState<Country>('PARAGUAY');
@@ -35,7 +37,7 @@ export const Payments: React.FC = () => {
       });
       navigate(`/checkout?ref=${encodeURIComponent(data.referenceCode)}`);
     } catch (err: any) {
-      setError(err?.response?.data?.error || err.message || 'No se pudo generar la orden de pago.');
+      setError(err?.response?.data?.error || err.message || t('No se pudo generar la orden de pago.', 'Não foi possível gerar o pedido de pagamento.', 'Could not create the payment order.'));
     } finally {
       setCreating(false);
     }
@@ -59,16 +61,35 @@ export const Payments: React.FC = () => {
     .map((m) => /Alias\s+(\S+)/i.exec(m)?.[1])
     .find(Boolean);
   const fb = isPY
-    ? { annual: 'Gs. 150.000', monthly: 'Gs. 15.000', methods: ['Bancard · Tarjeta de crédito / débito / QR'] }
+    ? { annual: 'Gs. 150.000', monthly: 'Gs. 15.000', methods: [t('Bancard · Tarjeta de crédito / débito / QR', 'Bancard · Cartão de crédito / débito / QR', 'Bancard · Credit / debit card / QR')] }
     : isUSA
       ? { annual: 'U$ 26.00', monthly: 'U$ 2.60', methods: ['PayPal', 'Zelle'] }
-      : { annual: 'R$ 150,00', monthly: 'R$ 15,00', methods: ['Pix (QR · copia e cola)'] };
+      : { annual: 'R$ 150,00', monthly: 'R$ 15,00', methods: [t('Pix (QR · copia e cola)', 'Pix (QR · copia e cola)', 'Pix (QR · copy and paste)')] };
   const plans = {
     flag: isPY ? '🇵🇾' : isUSA ? '🇺🇸' : '🇧🇷',
-    annual: `${cc?.plans?.annual?.formatted || fb.annual} / ${isPY ? 'año' : isUSA ? 'year' : 'ano'}`,
-    annualSave: isPY ? 'Pagás 10 meses, usás 12' : isUSA ? 'Pay 10 months, get 12' : 'Pague 10 meses, use 12',
-    monthly: `${cc?.plans?.monthly?.formatted || fb.monthly} / ${isPY ? 'mes' : isUSA ? 'month' : 'mês'}`,
+    annual: `${cc?.plans?.annual?.formatted || fb.annual} / ${t('año', 'ano', 'year')}`,
+    annualSave: t('Pagás 10 meses, usás 12', 'Pague 10 meses, use 12', 'Pay 10 months, get 12'),
+    monthly: `${cc?.plans?.monthly?.formatted || fb.monthly} / ${t('mes', 'mês', 'month')}`,
     methods: (cc?.methods && cc.methods.length ? cc.methods : fb.methods) as string[],
+  };
+
+  // Los métodos llegan del backend en español: se traducen solo para mostrarlos.
+  const methodLabel = (m: string) => {
+    if (/^Bancard · Tarjeta de crédito \/ débito \/ QR$/.test(m)) return t(m, 'Bancard · Cartão de crédito / débito / QR', 'Bancard · Credit / debit card / QR');
+    const alias = /^Transferencia al Alias\s+(\S+)$/.exec(m)?.[1];
+    if (alias) return t(m, `Transferência para o Alias ${alias}`, `Transfer to Alias ${alias}`);
+    if (m === 'Pix (QR · copia e cola)') return t(m, m, 'Pix (QR · copy and paste)');
+    return m;
+  };
+  const statusLabel = (s?: string) => {
+    switch (s) {
+      case 'ACTIVE': return t('Activo', 'Ativo', 'Active');
+      case 'PENDING_PAYMENT': return t('Pago pendiente', 'Pagamento pendente', 'Payment pending');
+      case 'EXPIRED': return t('Vencido', 'Vencido', 'Expired');
+      case 'CANCELLED': return t('Cancelado', 'Cancelado', 'Cancelled');
+      case 'PAUSED': return t('Pausado', 'Pausado', 'Paused');
+      default: return s || t('ACTIVO', 'ATIVO', 'ACTIVE');
+    }
   };
 
   return (
@@ -76,25 +97,25 @@ export const Payments: React.FC = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-black text-fg tracking-tight flex items-center gap-3">
           <CreditCard className="w-7 h-7 sm:w-8 sm:h-8 text-teal-600 dark:text-teal-400" />
-          <span>Suscripción y Pagos Bio-Pass</span>
+          <span>{t('Suscripción y Pagos Bio-Pass', 'Assinatura e Pagamentos Bio-Pass', 'Bio-Pass Subscription and Payments')}</span>
         </h1>
         <p className="text-xs sm:text-sm text-fg-muted mt-1">
-          Paraguay: Bancard (tarjeta o QR){pyAlias ? ` o transferencia al Alias ${pyAlias}` : ''}. Brasil: Pix (QR). Resto de Sudamérica y EE.UU.: en dólares.
+          {t('Paraguay: Bancard (tarjeta o QR)', 'Paraguai: Bancard (cartão ou QR)', 'Paraguay: Bancard (card or QR)')}{pyAlias ? t(` o transferencia al Alias ${pyAlias}`, ` ou transferência para o Alias ${pyAlias}`, ` or transfer to Alias ${pyAlias}`) : ''}. {t('Brasil: Pix (QR). Resto de Sudamérica y EE.UU.: en dólares.', 'Brasil: Pix (QR). Resto da América do Sul e EUA: em dólares.', 'Brazil: Pix (QR). Rest of South America and the US: in dollars.')}
         </p>
       </div>
 
       {/* Account Status Card */}
       <div className="bg-card border border-line rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
         <div>
-          <span className="text-[10px] font-black uppercase tracking-wider text-fg-muted">Estado del servicio</span>
+          <span className="text-[10px] font-black uppercase tracking-wider text-fg-muted">{t('Estado del servicio', 'Status do serviço', 'Service status')}</span>
           <div className="mt-1 flex items-center gap-2.5">
-            <h2 className="text-lg sm:text-xl font-black text-fg">{stripAsterisks(user?.fullName) || 'Titular Bio-Pass'}</h2>
+            <h2 className="text-lg sm:text-xl font-black text-fg">{stripAsterisks(user?.fullName) || t('Titular Bio-Pass', 'Titular Bio-Pass', 'Bio-Pass account holder')}</h2>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-xs font-bold">
-              {user?.status || 'ACTIVO'}
+              {statusLabel(user?.status)}
             </span>
           </div>
           <p className="text-xs text-fg-muted mt-1">
-            Tu pasaporte médico y alertas de emergencia se mantienen activos.
+            {t('Tu pasaporte médico y alertas de emergencia se mantienen activos.', 'Seu passaporte médico e os alertas de emergência continuam ativos.', 'Your medical passport and emergency alerts stay active.')}
           </p>
         </div>
       </div>
@@ -102,7 +123,7 @@ export const Payments: React.FC = () => {
       {/* Country toggle */}
       <div className="space-y-2">
         <label className="block text-xs font-bold uppercase tracking-wider text-fg-muted">
-          Selecciona tu país de facturación:
+          {t('Selecciona tu país de facturación:', 'Selecione seu país de cobrança:', 'Select your billing country:')}
         </label>
         <div className="grid grid-cols-3 gap-3">
           {(['PARAGUAY', 'BRASIL', 'USA'] as Country[]).map((c) => (
@@ -116,7 +137,7 @@ export const Payments: React.FC = () => {
               }`}
             >
               <span className="text-2xl">{c === 'PARAGUAY' ? '🇵🇾' : c === 'USA' ? '🇺🇸' : '🇧🇷'}</span>
-              <p className="mt-1 text-sm font-bold text-fg">{c === 'PARAGUAY' ? 'Paraguay' : c === 'USA' ? 'USA' : 'Brasil'}</p>
+              <p className="mt-1 text-sm font-bold text-fg">{c === 'PARAGUAY' ? t('Paraguay', 'Paraguai', 'Paraguay') : c === 'USA' ? 'USA' : t('Brasil', 'Brasil', 'Brazil')}</p>
             </button>
           ))}
         </div>
@@ -125,7 +146,7 @@ export const Payments: React.FC = () => {
       {/* Plan toggle */}
       <div className="space-y-2">
         <label className="block text-xs font-bold uppercase tracking-wider text-fg-muted">
-          Selecciona la frecuencia:
+          {t('Selecciona la frecuencia:', 'Selecione a frequência:', 'Select the billing frequency:')}
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {(['ANNUAL', 'MONTHLY'] as Plan[]).map((p) => (
@@ -144,7 +165,7 @@ export const Payments: React.FC = () => {
                 </span>
               )}
               <p className="text-xs font-bold uppercase tracking-wider text-fg-muted">
-                {p === 'ANNUAL' ? 'Plan Anual Recomendado' : 'Plan Mensual'}
+                {p === 'ANNUAL' ? t('Plan Anual Recomendado', 'Plano Anual Recomendado', 'Recommended Annual Plan') : t('Plan Mensual', 'Plano Mensal', 'Monthly Plan')}
               </p>
               <p className="mt-1 text-xl sm:text-2xl font-black text-teal-600 dark:text-teal-300">
                 {p === 'ANNUAL' ? plans.annual : plans.monthly}
@@ -158,13 +179,13 @@ export const Payments: React.FC = () => {
       <div className="bg-card border border-line rounded-3xl p-5 sm:p-6 shadow-xl">
         <h3 className="text-xs sm:text-sm font-bold text-fg mb-3 flex items-center gap-2">
           <span>{plans.flag}</span>
-          <span>Métodos de pago aceptados</span>
+          <span>{t('Métodos de pago aceptados', 'Formas de pagamento aceitas', 'Accepted payment methods')}</span>
         </h3>
         <ul className="space-y-2 text-xs text-fg-soft">
           {plans.methods.map((m) => (
             <li key={m} className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>{m}</span>
+              <span>{methodLabel(m)}</span>
             </li>
           ))}
         </ul>
@@ -185,7 +206,7 @@ export const Payments: React.FC = () => {
           <Loader2 className="w-5 h-5 animate-spin" />
         ) : (
           <>
-            <span>Generar Orden e Ir al Pago</span>
+            <span>{t('Generar Orden e Ir al Pago', 'Gerar Pedido e Ir ao Pagamento', 'Create Order and Go to Payment')}</span>
             <ArrowRight className="w-5 h-5" />
           </>
         )}

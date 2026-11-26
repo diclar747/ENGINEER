@@ -3,6 +3,7 @@ import { prisma } from '../database/prisma';
 import { withSignedFileUrls } from '../security/signed-url';
 import { EmergencyService } from '../services/emergency.service';
 import { ZeroKnowledgeSecurity } from '../security/zero-knowledge';
+import { T } from '../config/i18n';
 
 /**
  * IP real del visitante. El pedido pasa Cloudflare → Traefik → nginx del frontend
@@ -32,13 +33,13 @@ export class EmergencyController {
     try {
       const data = await EmergencyService.processEmergencyScan(token, ip, userAgent);
       if (!data) {
-        res.status(404).json({ error: 'Código de emergencia Bio-Pass no encontrado o inactivo.' });
+        res.status(404).json({ error: T('Código de emergencia Bio-Pass no encontrado o inactivo.', 'Código de emergência Bio-Pass não encontrado ou inativo.', 'Bio-Pass emergency code not found or inactive.') });
         return;
       }
 
       res.json(data);
     } catch (err: any) {
-      res.status(500).json({ error: 'Error procesando ficha de emergencia', details: err.message });
+      res.status(500).json({ error: T('Error procesando ficha de emergencia', 'Erro ao processar a ficha de emergência', 'Error processing the emergency card'), details: err.message });
     }
   }
 
@@ -51,7 +52,7 @@ export class EmergencyController {
     const { pin } = req.body;
 
     if (!pin || pin.length !== 4) {
-      res.status(400).json({ error: 'Se requiere un PIN de 4 dígitos' });
+      res.status(400).json({ error: T('Se requiere un PIN de 4 dígitos', 'É necessário um PIN de 4 dígitos', 'A 4-digit PIN is required') });
       return;
     }
 
@@ -64,7 +65,7 @@ export class EmergencyController {
     });
 
     if (!user) {
-      res.status(404).json({ error: 'Expediente no encontrado' });
+      res.status(404).json({ error: T('Expediente no encontrado', 'Prontuário não encontrado', 'Record not found') });
       return;
     }
 
@@ -72,7 +73,7 @@ export class EmergencyController {
     if (user.pinHash) {
       const isPinValid = await ZeroKnowledgeSecurity.verifyPin(pin, user.pinHash);
       if (!isPinValid) {
-        res.status(401).json({ error: 'PIN incorrecto. Acceso al historial clínico denegado.' });
+        res.status(401).json({ error: T('PIN incorrecto. Acceso al historial clínico denegado.', 'PIN incorreto. Acesso ao histórico clínico negado.', 'Wrong PIN. Access to the medical history denied.') });
         return;
       }
     }
@@ -124,7 +125,7 @@ export class EmergencyController {
     const accuracy = req.body?.accuracy != null ? Number(req.body.accuracy) : undefined;
 
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      res.status(400).json({ error: 'Coordenadas inválidas' });
+      res.status(400).json({ error: T('Coordenadas inválidas', 'Coordenadas inválidas', 'Invalid coordinates') });
       return;
     }
 
@@ -133,7 +134,7 @@ export class EmergencyController {
       res.json({ ok: r.ok });
     } catch (err: any) {
       console.error('[emergency:location]', err?.message || err);
-      res.status(500).json({ error: 'No se pudo registrar la ubicación' });
+      res.status(500).json({ error: T('No se pudo registrar la ubicación', 'Não foi possível registrar a localização', 'Could not record the location') });
     }
   }
 
@@ -148,7 +149,7 @@ export class EmergencyController {
     });
 
     if (!user || !user.emergencyContacts[0]) {
-      res.status(404).json({ error: 'Contacto de emergencia no configurado' });
+      res.status(404).json({ error: T('Contacto de emergencia no configurado', 'Contato de emergência não configurado', 'Emergency contact not set up') });
       return;
     }
 
@@ -163,7 +164,7 @@ export class EmergencyController {
     // QR) y el teléfono del familiar no tiene por qué aparecer en pantalla.
     res.json({
       success: true,
-      message: `Llamada de rescate en curso a ${contact.fullName}`,
+      message: T(`Llamada de rescate en curso a ${contact.fullName}`, `Chamada de resgate em andamento para ${contact.fullName}`, `Rescue call in progress to ${contact.fullName}`),
       contactName: contact.fullName,
       callSid: callResult.callSid,
     });

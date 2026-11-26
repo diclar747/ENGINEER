@@ -4,9 +4,11 @@ import { QRCodeSVG } from 'qrcode.react';
 import { QrCode, Download, Smartphone, HardHat, Wallet, ShieldCheck, Upload, Sparkles, AlertCircle, Building2, CheckCircle2 } from 'lucide-react';
 import { stripAsterisks } from '../utils/textFormat';
 import { useToast } from '../components/ui/Feedback';
+import { useLang } from '../i18n';
 
 export const QrStickerStudio: React.FC = () => {
   const toast = useToast();
+  const { t } = useLang();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [orgName, setOrgName] = useState('');
@@ -59,7 +61,7 @@ export const QrStickerStudio: React.FC = () => {
       setBrandingSuccess(true);
       setTimeout(() => setBrandingSuccess(false), 3000);
     } catch (err: any) {
-      toast.error('Error: ' + (err?.response?.data?.error || err.message));
+      toast.error(t('Error: ', 'Erro: ', 'Error: ') + (err?.response?.data?.error || err.message));
     } finally {
       setUpdatingBranding(false);
     }
@@ -85,10 +87,10 @@ export const QrStickerStudio: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-fg tracking-tight flex items-center gap-3">
             <QrCode className="w-7 h-7 sm:w-8 sm:h-8 text-teal-600 dark:text-teal-400" />
-            <span>Generador de Stickers & Kit Físico (3x3 cm)</span>
+            <span>{t('Generador de Stickers & Kit Físico (3x3 cm)', 'Gerador de Adesivos & Kit Físico (3x3 cm)', 'Sticker Generator & Physical Kit (3x3 cm)')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-fg-muted mt-1">
-            Generación de stickers de alta resolución listos para imprimir en vinilo resistente al agua para cascos, celular o billetera.
+            {t('Generación de stickers de alta resolución listos para imprimir en vinilo resistente al agua para cascos, celular o billetera.', 'Adesivos em alta resolução prontos para imprimir em vinil à prova d’água para capacetes, celular ou carteira.', 'High-resolution stickers ready to print on waterproof vinyl for helmets, phones or wallets.')}
           </p>
         </div>
 
@@ -97,7 +99,7 @@ export const QrStickerStudio: React.FC = () => {
           className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-teal-500/20 transition-all hover:scale-105 active:scale-95"
         >
           <Download className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span>DESCARGAR PDF PARA IMPRIMIR</span>
+          <span>{t('DESCARGAR PDF PARA IMPRIMIR', 'BAIXAR PDF PARA IMPRIMIR', 'DOWNLOAD PRINTABLE PDF')}</span>
         </a>
       </div>
 
@@ -108,7 +110,7 @@ export const QrStickerStudio: React.FC = () => {
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-card border border-line rounded-3xl p-6 shadow-xl text-center flex flex-col items-center">
             <span className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-400 bg-teal-500/10 px-3 py-1 rounded-full border border-teal-500/20 mb-4">
-              VISTA PREVIA ESCALA REAL (30 x 30 mm)
+              {t('VISTA PREVIA ESCALA REAL (30 x 30 mm)', 'PRÉVIA EM ESCALA REAL (30 x 30 mm)', 'ACTUAL-SIZE PREVIEW (30 x 30 mm)')}
             </span>
 
             {/* Sticker Physical Mockup */}
@@ -118,7 +120,7 @@ export const QrStickerStudio: React.FC = () => {
               <div className="w-full flex items-center justify-between text-[8px] font-black uppercase tracking-wider">
                 <span className="flex items-center gap-1 bg-black/20 px-1.5 py-0.5 rounded">
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  EMERGENCIA
+                  {t('EMERGENCIA', 'EMERGÊNCIA', 'EMERGENCY')}
                 </span>
                 <span className="bg-white text-rose-700 px-1.5 py-0.5 rounded font-black">
                   RH: {user?.bloodType || 'O+'}
@@ -133,39 +135,39 @@ export const QrStickerStudio: React.FC = () => {
               {/* Sticker Footer */}
               <div className="w-full text-center">
                 <p className="text-[9px] font-black tracking-tight text-fg leading-none truncate">
-                  {stripAsterisks(user?.fullName) || 'PASAPORTE BIO-PASS'}
+                  {stripAsterisks(user?.fullName) || t('PASAPORTE BIO-PASS', 'PASSAPORTE BIO-PASS', 'BIO-PASS PASSPORT')}
                 </p>
                 <p className="text-[7px] text-rose-700 dark:text-rose-200 mt-0.5 font-bold tracking-widest">
-                  ESCANEAR EN CASO DE RESCATE
+                  {t('ESCANEAR EN CASO DE RESCATE', 'ESCANEAR EM CASO DE RESGATE', 'SCAN IN CASE OF RESCUE')}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-fg-muted mt-4 max-w-xs">
-              Optimizado con corrección de errores nivel H (soporta hasta 30% de raspaduras sin perder legibilidad).
+              {t('Optimizado con corrección de errores nivel H (soporta hasta 30% de raspaduras sin perder legibilidad).', 'Otimizado com correção de erros nível H (suporta até 30% de arranhões sem perder legibilidade).', 'Optimized with level-H error correction (withstands up to 30% scratching without losing readability).')}
             </p>
           </div>
 
           {/* Placement Guides */}
           <div className="bg-card border border-line rounded-3xl p-6 shadow-xl space-y-3">
             <h4 className="text-xs font-black uppercase tracking-wider text-fg-soft">
-              Lugares recomendados para el sticker
+              {t('Lugares recomendados para el sticker', 'Lugares recomendados para o adesivo', 'Recommended places for the sticker')}
             </h4>
             <div className="grid grid-cols-3 gap-2.5 text-center">
               <div className="p-3 rounded-2xl bg-panel border border-line">
                 <Smartphone className="w-5 h-5 text-teal-600 dark:text-teal-400 mx-auto mb-1.5" />
-                <span className="text-[11px] font-bold text-fg block">Celular</span>
-                <span className="text-[9px] text-fg-muted">Atrás de la funda</span>
+                <span className="text-[11px] font-bold text-fg block">{t('Celular', 'Celular', 'Phone')}</span>
+                <span className="text-[9px] text-fg-muted">{t('Atrás de la funda', 'Atrás da capinha', 'Back of the case')}</span>
               </div>
               <div className="p-3 rounded-2xl bg-panel border border-line">
                 <HardHat className="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto mb-1.5" />
-                <span className="text-[11px] font-bold text-fg block">Casco</span>
-                <span className="text-[9px] text-fg-muted">Moto / Obra</span>
+                <span className="text-[11px] font-bold text-fg block">{t('Casco', 'Capacete', 'Helmet')}</span>
+                <span className="text-[9px] text-fg-muted">{t('Moto / Obra', 'Moto / Obra', 'Motorbike / Work site')}</span>
               </div>
               <div className="p-3 rounded-2xl bg-panel border border-line">
                 <Wallet className="w-5 h-5 text-purple-400 mx-auto mb-1.5" />
-                <span className="text-[11px] font-bold text-fg block">Billetera</span>
-                <span className="text-[9px] text-fg-muted">Credencial</span>
+                <span className="text-[11px] font-bold text-fg block">{t('Billetera', 'Carteira', 'Wallet')}</span>
+                <span className="text-[9px] text-fg-muted">{t('Credencial', 'Credencial', 'ID card slot')}</span>
               </div>
             </div>
           </div>
@@ -179,9 +181,9 @@ export const QrStickerStudio: React.FC = () => {
                 <Building2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-fg">Co-Branding Institucional</h3>
+                <h3 className="text-lg font-bold text-fg">{t('Co-Branding Institucional', 'Co-Branding Institucional', 'Institutional Co-Branding')}</h3>
                 <p className="text-xs text-fg-muted">
-                  Personaliza la ficha con el logo de tu empresa, seguro médico, sanatorio o club.
+                  {t('Personaliza la ficha con el logo de tu empresa, seguro médico, sanatorio o club.', 'Personalize a ficha com o logo da sua empresa, plano de saúde, hospital ou clube.', 'Customize the record with the logo of your company, health insurer, clinic or club.')}
                 </p>
               </div>
             </div>
@@ -189,37 +191,37 @@ export const QrStickerStudio: React.FC = () => {
             {brandingSuccess && (
               <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-600 dark:text-emerald-300 flex items-center gap-2 animate-fadeIn">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>¡Co-Branding guardado exitosamente!</span>
+                <span>{t('¡Co-Branding guardado exitosamente!', 'Co-Branding salvo com sucesso!', 'Co-Branding saved successfully!')}</span>
               </div>
             )}
 
             <form onSubmit={handleSaveCoBranding} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-fg-soft mb-1.5">
-                  Nombre de la Organización / Sanatorio
+                  {t('Nombre de la Organización / Sanatorio', 'Nome da Organização / Hospital', 'Organization / Clinic name')}
                 </label>
                 <input
                   type="text"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  placeholder="Ej: Sanatorio Santa Clara / Empresa XYZ"
+                  placeholder={t('Ej: Sanatorio Santa Clara / Empresa XYZ', 'Ex: Hospital Santa Clara / Empresa XYZ', 'E.g. Santa Clara Clinic / XYZ Company')}
                   className="w-full px-4 py-3 bg-panel border border-line rounded-2xl text-sm text-fg placeholder-fg-muted focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-fg-soft mb-1.5">
-                  Logotipo (PNG / SVG transparente)
+                  {t('Logotipo (PNG / SVG transparente)', 'Logotipo (PNG / SVG transparente)', 'Logo (transparent PNG / SVG)')}
                 </label>
                 <div className="flex items-center space-x-4">
                   {logoPreview && (
                     <div className="w-14 h-14 rounded-2xl bg-panel border border-line p-1 flex items-center justify-center shrink-0">
-                      <img src={logoPreview} alt="Logo" className="max-w-full max-h-full object-contain" />
+                      <img src={logoPreview} alt={t('Logo', 'Logo', 'Logo')} className="max-w-full max-h-full object-contain" />
                     </div>
                   )}
                   <label className="cursor-pointer flex-1 py-3 px-4 rounded-2xl border-2 border-dashed border-line hover:border-teal-500 text-center text-xs font-semibold text-fg-soft transition-colors flex items-center justify-center gap-2">
                     <Upload className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>{orgLogoFile ? orgLogoFile.name : 'Seleccionar imagen de logo'}</span>
+                    <span>{orgLogoFile ? orgLogoFile.name : t('Seleccionar imagen de logo', 'Selecionar imagem do logo', 'Select logo image')}</span>
                     <input type="file" className="hidden" accept="image/*" onChange={handleLogoSelect} />
                   </label>
                 </div>
@@ -230,7 +232,7 @@ export const QrStickerStudio: React.FC = () => {
                 disabled={updatingBranding}
                 className="w-full py-3.5 px-4 rounded-2xl bg-muted hover:bg-muted active:scale-98 text-teal-600 dark:text-teal-300 border border-teal-500/30 text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {updatingBranding ? 'Guardando cambios...' : 'Guardar Configuración de Co-Branding'}
+                {updatingBranding ? t('Guardando cambios...', 'Salvando alterações...', 'Saving changes...') : t('Guardar Configuración de Co-Branding', 'Salvar Configuração de Co-Branding', 'Save Co-Branding Settings')}
               </button>
             </form>
           </div>

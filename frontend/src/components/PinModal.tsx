@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { useLang } from '../i18n';
 import { Lock, KeyRound, X, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 
 interface PinModalProps {
@@ -13,9 +14,16 @@ export const PinModal: React.FC<PinModalProps> = ({
   isOpen,
   onClose,
   onSubmit,
-  title = 'Acceso a Bóveda Médica Cifrada',
-  description = 'Ingresa el PIN de 4 dígitos del paciente para descifrar el historial clínico completo y estudios.',
+  title: titleProp,
+  description: descriptionProp,
 }) => {
+  const { t } = useLang();
+  const title = titleProp ?? t('Acceso a Bóveda Médica Cifrada', 'Acesso ao Cofre Médico Criptografado', 'Encrypted Medical Vault Access');
+  const description = descriptionProp ?? t(
+    'Ingresa el PIN de 4 dígitos del paciente para descifrar el historial clínico completo y estudios.',
+    'Digite o PIN de 4 dígitos do paciente para descriptografar o histórico clínico completo e os exames.',
+    "Enter the patient's 4-digit PIN to decrypt the full medical history and test results.",
+  );
   const [pinDigits, setPinDigits] = useState(['', '', '', '']);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,7 +60,7 @@ export const PinModal: React.FC<PinModalProps> = ({
     e.preventDefault();
     const pin = pinDigits.join('');
     if (pin.length !== 4) {
-      setError('Por favor ingresa los 4 dígitos de tu PIN');
+      setError(t('Por favor ingresa los 4 dígitos de tu PIN', 'Por favor, digite os 4 dígitos do seu PIN', 'Please enter the 4 digits of your PIN'));
       return;
     }
 
@@ -62,7 +70,7 @@ export const PinModal: React.FC<PinModalProps> = ({
       await onSubmit(pin);
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'PIN incorrecto o error al descifrar.');
+      setError(err?.response?.data?.error || err?.message || t('PIN incorrecto o error al descifrar.', 'PIN incorreto ou erro ao descriptografar.', 'Wrong PIN or decryption error.'));
     } finally {
       setLoading(false);
     }
@@ -118,7 +126,7 @@ export const PinModal: React.FC<PinModalProps> = ({
 
           <div className="p-3 mb-6 rounded-2xl bg-panel border border-line text-[11px] text-fg-muted flex items-center space-x-2">
             <KeyRound className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-            <span>Zero-Knowledge: La clave de descifrado nunca sale de este dispositivo.</span>
+            <span>{t('Zero-Knowledge: La clave de descifrado nunca sale de este dispositivo.', 'Zero-Knowledge: A chave de descriptografia nunca sai deste dispositivo.', 'Zero-Knowledge: The decryption key never leaves this device.')}</span>
           </div>
 
           <div className="flex gap-3">
@@ -127,7 +135,7 @@ export const PinModal: React.FC<PinModalProps> = ({
               onClick={onClose}
               className="w-1/2 py-3.5 px-4 rounded-2xl border border-line text-xs sm:text-sm font-semibold text-fg-soft hover:bg-muted transition-colors"
             >
-              Cancelar
+              {t('Cancelar', 'Cancelar', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -137,10 +145,10 @@ export const PinModal: React.FC<PinModalProps> = ({
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Descifrando...</span>
+                  <span>{t('Descifrando...', 'Descriptografando...', 'Decrypting...')}</span>
                 </>
               ) : (
-                <span>Desbloquear</span>
+                <span>{t('Desbloquear', 'Desbloquear', 'Unlock')}</span>
               )}
             </button>
           </div>

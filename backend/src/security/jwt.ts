@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 import { config } from '../config';
+import { T } from '../config/i18n';
 
 export interface TokenPayload {
   userId: string;
@@ -25,7 +26,7 @@ export interface AuthenticatedRequest extends Request {
 export function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Missing or malformed Authorization header' });
+    res.status(401).json({ error: T('Falta el encabezado de autorización o es inválido', 'Cabeçalho de autorização ausente ou inválido', 'Missing or malformed Authorization header') });
     return;
   }
 
@@ -35,7 +36,7 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
     req.user = decoded;
     next();
   } catch (err) {
-    res.status(401).json({ error: 'Invalid or expired authentication token' });
+    res.status(401).json({ error: T('Sesión inválida o vencida. Iniciá sesión de nuevo.', 'Sessão inválida ou expirada. Faça login novamente.', 'Invalid or expired session. Please log in again.') });
   }
 }
 

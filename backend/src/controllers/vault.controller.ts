@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../security/jwt';
 import { prisma } from '../database/prisma';
 import { ZeroKnowledgeSecurity } from '../security/zero-knowledge';
+import { T } from '../config/i18n';
 
 /**
  * Client-side Zero-Knowledge re-initialization.
@@ -14,7 +15,7 @@ import { ZeroKnowledgeSecurity } from '../security/zero-knowledge';
 export class VaultController {
   static async status(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
     const user = await prisma.user.findUnique({
@@ -22,7 +23,7 @@ export class VaultController {
       select: { webVaultInitialized: true, encryptionSalt: true, encryptedMedicalBlob: true },
     });
     if (!user) {
-      res.status(404).json({ error: 'User not found' });
+      res.status(404).json({ error: T('Usuario no encontrado', 'Usuário não encontrado', 'User not found') });
       return;
     }
     res.json({
@@ -34,17 +35,17 @@ export class VaultController {
 
   static async reinitialize(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
     const { encryptionSalt, encryptedMedicalBlob, pin } = req.body || {};
 
     if (typeof encryptionSalt !== 'string' || !/^[0-9a-fA-F]{16,64}$/.test(encryptionSalt)) {
-      res.status(400).json({ error: 'encryptionSalt inválido (hex de 16-64 chars)' });
+      res.status(400).json({ error: T('encryptionSalt inválido (hex de 16-64 chars)', 'encryptionSalt inválido (hex de 16 a 64 caracteres)', 'Invalid encryptionSalt (16-64 hex chars)') });
       return;
     }
     if (typeof encryptedMedicalBlob !== 'string' || encryptedMedicalBlob.length < 20) {
-      res.status(400).json({ error: 'encryptedMedicalBlob inválido' });
+      res.status(400).json({ error: T('encryptedMedicalBlob inválido', 'encryptedMedicalBlob inválido', 'Invalid encryptedMedicalBlob') });
       return;
     }
     // The payload must be parseable as the {iv, authTag, ciphertext} envelope
@@ -52,20 +53,20 @@ export class VaultController {
       const p = JSON.parse(encryptedMedicalBlob);
       if (!p.iv || !p.authTag || !p.ciphertext) throw new Error('shape');
     } catch {
-      res.status(400).json({ error: 'encryptedMedicalBlob no tiene el formato esperado (iv/authTag/ciphertext)' });
+      res.status(400).json({ error: T('encryptedMedicalBlob no tiene el formato esperado (iv/authTag/ciphertext)', 'encryptedMedicalBlob não tem o formato esperado (iv/authTag/ciphertext)', 'encryptedMedicalBlob does not have the expected format (iv/authTag/ciphertext)') });
       return;
     }
 
     const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
     if (!user) {
-      res.status(404).json({ error: 'User not found' });
+      res.status(404).json({ error: T('Usuario no encontrado', 'Usuário não encontrado', 'User not found') });
       return;
     }
 
     // Verify the PIN so a stolen JWT alone can't overwrite the vault
     if (user.pinHash) {
       if (!pin || !(await ZeroKnowledgeSecurity.verifyPin(String(pin), user.pinHash))) {
-        res.status(401).json({ error: 'PIN incorrecto' });
+        res.status(401).json({ error: T('PIN incorrecto', 'PIN incorreto', 'Wrong PIN') });
         return;
       }
     }

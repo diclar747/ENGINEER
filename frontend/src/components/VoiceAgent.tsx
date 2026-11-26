@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Phone, PhoneOff } from 'lucide-react';
 import { api } from '../utils/api';
+import { useLang, tr } from '../i18n';
 
 type Status = 'idle' | 'connecting' | 'live' | 'error';
 
@@ -17,7 +18,9 @@ export function openVoiceAgent() {
  * `floating`: muestra el orbe-lanzador flotante en la esquina (true por defecto). Con false,
  * solo se abre desde openVoiceAgent() (p. ej. el botón del micrófono del chat).
  */
-export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ label = 'Hablá con Bio-Pass', floating = true }) => {
+export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ label: labelProp, floating = true }) => {
+  const { t, lang } = useLang();
+  const label = labelProp ?? t('Hablá con Bio-Pass', 'Fale com o Bio-Pass', 'Talk to Bio-Pass');
   const [status, setStatus] = useState<Status>('idle');
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -46,9 +49,9 @@ export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ l
     let result: any;
     try {
       const { data } = await api.post('/voice/tool', { name, arguments: argStr });
-      result = data?.result ?? { error: 'Sin resultado.' };
+      result = data?.result ?? { error: tr('Sin resultado.', 'Sem resultado.', 'No result.') };
     } catch (e: any) {
-      result = { error: e?.response?.data?.error || 'No se pudo ejecutar la acción.' };
+      result = { error: e?.response?.data?.error || tr('No se pudo ejecutar la acción.', 'Não foi possível executar a ação.', 'The action could not be performed.') };
     }
     try {
       dc.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id, output: JSON.stringify(result) } }));
@@ -77,7 +80,7 @@ export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ l
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
       micRef.current = mic;
-      const { data } = await api.post('/voice/session', {});
+      const { data } = await api.post('/voice/session', { lang });
       const ephemeral: string = data?.value;
       const model: string = data?.model;
       if (!ephemeral) throw new Error('no-ephemeral');
@@ -107,12 +110,12 @@ export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ l
       cleanup();
       setStatus('error');
       setErrMsg(
-        e?.name === 'NotAllowedError' ? 'Necesito permiso del micrófono para hablar.'
-          : e?.response?.status === 503 ? 'El agente de voz todavía no está configurado.'
-            : 'No se pudo conectar. Probá de nuevo.'
+        e?.name === 'NotAllowedError' ? t('Necesito permiso del micrófono para hablar.', 'Preciso de permissão do microfone para falar.', 'I need microphone permission to talk.')
+          : e?.response?.status === 503 ? t('El agente de voz todavía no está configurado.', 'O agente de voz ainda não está configurado.', 'The voice agent is not configured yet.')
+            : t('No se pudo conectar. Probá de nuevo.', 'Não foi possível conectar. Tente novamente.', 'Could not connect. Please try again.')
       );
     }
-  }, [status, onEvent, cleanup, hangup]);
+  }, [status, onEvent, cleanup, hangup, t, lang]);
 
   // Permite abrirlo desde el botón del compositor (openVoiceAgent()).
   useEffect(() => {
@@ -158,11 +161,11 @@ export const VoiceAgent: React.FC<{ label?: string; floating?: boolean }> = ({ l
               </span>
             </div>
             <div className="text-center">
-              <div className="text-[13px] font-black text-fg leading-tight">{connecting ? 'Conectando…' : speaking ? 'Bio-Pass habla…' : listening ? 'Te escucho…' : 'En línea'}</div>
-              <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">Podés seguir escribiendo mientras hablás</div>
+              <div className="text-[13px] font-black text-fg leading-tight">{connecting ? t('Conectando…', 'Conectando…', 'Connecting…') : speaking ? t('Bio-Pass habla…', 'Bio-Pass falando…', 'Bio-Pass is speaking…') : listening ? t('Te escucho…', 'Estou ouvindo…', 'Listening…') : t('En línea', 'On-line', 'Online')}</div>
+              <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{t('Podés seguir escribiendo mientras hablás', 'Você pode continuar digitando enquanto fala', 'You can keep typing while you talk')}</div>
             </div>
             {errMsg && <div className="text-[11px] text-rose-500 text-center">{errMsg}</div>}
-            <button onClick={hangup} aria-label="Cortar" className="w-12 h-12 rounded-full bg-gradient-to-br from-rose-500 to-rose-600 text-white grid place-items-center shadow-lg hover:scale-105 transition">
+            <button onClick={hangup} aria-label={t('Cortar', 'Desligar', 'Hang up')} className="w-12 h-12 rounded-full bg-gradient-to-br from-rose-500 to-rose-600 text-white grid place-items-center shadow-lg hover:scale-105 transition">
               <PhoneOff className="w-5 h-5" />
             </button>
           </div>

@@ -11,21 +11,23 @@ import {
   X,
 } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { useLang, LangSwitcher } from '../i18n';
 
-const NAV_ITEMS = [
-  { label: 'Mi Pasaporte', path: '/dashboard', icon: HeartPulse },
-  { label: 'Kit & QR', path: '/stickers', icon: QrCode },
-  { label: 'Exportar', path: '/export', icon: Download },
-  { label: 'Pagos', path: '/payments', icon: CreditCard },
-  { label: 'Auditoría', path: '/audit-logs', icon: Lock },
+const navItems = (t: (es: string, pt: string, en: string) => string) => [
+  { label: t('Mi Pasaporte', 'Meu Passaporte', 'My Passport'), path: '/dashboard', icon: HeartPulse },
+  { label: t('Kit & QR', 'Kit & QR', 'Kit & QR'), path: '/stickers', icon: QrCode },
+  { label: t('Exportar', 'Exportar', 'Export'), path: '/export', icon: Download },
+  { label: t('Pagos', 'Pagamentos', 'Payments'), path: '/payments', icon: CreditCard },
+  { label: t('Auditoría', 'Auditoria', 'Audit log'), path: '/audit-logs', icon: Lock },
   // /bot-simulator es la herramienta de depuración del ADMIN (puede impersonar
   // cualquier número) — redirige a /admin/login para cualquier visitante público.
   // El asistente público real, que hace el mismo trabajo que WhatsApp (responde,
   // guarda, registra) sin necesitar sesión de admin, es /registro.
-  { label: 'Asistente Bot', path: '/registro', icon: Bot },
+  { label: t('Asistente Bot', 'Assistente Bot', 'Bot Assistant'), path: '/registro', icon: Bot },
 ];
 
 export const Navbar: React.FC = () => {
+  const { t } = useLang();
   const location = useLocation();
   const navigate = useNavigate();
   const token = localStorage.getItem('biopass_token');
@@ -66,13 +68,14 @@ export const Navbar: React.FC = () => {
                 </span>
               </div>
               <p className="hidden sm:block mt-1 text-[9px] text-fg-muted font-medium tracking-[0.15em] whitespace-nowrap">
-                PASAPORTE MÉDICO INTELIGENTE
+                {t('PASAPORTE MÉDICO INTELIGENTE', 'PASSAPORTE MÉDICO INTELIGENTE', 'SMART MEDICAL PASSPORT')}
               </p>
             </div>
           </Link>
 
           {/* Right actions */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <LangSwitcher />
             <ThemeToggle />
             {token ? (
               <button
@@ -80,14 +83,14 @@ export const Navbar: React.FC = () => {
                 className="hidden sm:flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl border border-line bg-muted/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-500/40 text-fg-soft hover:text-rose-600 dark:text-rose-300 transition-all"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Cerrar Sesión</span>
+                <span>{t('Cerrar Sesión', 'Sair', 'Log out')}</span>
               </button>
             ) : (
               <Link
                 to="/login"
                 className="text-xs font-bold px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white shadow-md shadow-teal-500/25 transition-all hover:scale-105 active:scale-95"
               >
-                Iniciar Sesión
+                {t('Iniciar Sesión', 'Entrar', 'Log in')}
               </Link>
             )}
           </div>
@@ -109,13 +112,13 @@ export const Navbar: React.FC = () => {
             <div className="pt-3 pb-1 flex justify-center"><div className="w-10 h-1.5 rounded-full bg-line" /></div>
             <div className="px-4 pb-2 pt-1 flex items-center gap-2 border-b border-line/70">
               <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span className="font-black text-fg text-sm">Menú</span>
+              <span className="font-black text-fg text-sm">{t('Menú', 'Menu', 'Menu')}</span>
               <button type="button" onClick={() => setMobileOpen(false)} className="ml-auto p-1.5 rounded-lg text-fg-muted hover:bg-muted">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <nav className="p-2 max-h-[60vh] overflow-y-auto">
-              {NAV_ITEMS.map(({ label, path, icon: Icon }) => (
+              {navItems(t).map(({ label, path, icon: Icon }) => (
                 <Link
                   key={path}
                   to={path}
@@ -139,7 +142,7 @@ export const Navbar: React.FC = () => {
                   className="w-full flex items-center justify-center gap-2 text-sm font-bold py-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300 transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Cerrar Sesión</span>
+                  <span>{t('Cerrar Sesión', 'Sair', 'Log out')}</span>
                 </button>
               </div>
             )}
@@ -154,7 +157,7 @@ export const Navbar: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          aria-label="Abrir menú"
+          aria-label={t('Abrir menú', 'Abrir menu', 'Open menu')}
           className="fixed right-4 sm:right-6 bottom-[calc(1rem+var(--safe-bottom))] sm:bottom-6 z-40 w-14 h-14 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-xl shadow-emerald-600/35 flex items-center justify-center active:scale-90 transition-transform"
         >
           <span className="absolute inset-0 rounded-full bg-emerald-400/40 animate-ping [animation-duration:2.6s]" />

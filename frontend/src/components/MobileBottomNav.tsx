@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { HeartPulse, QrCode, CreditCard, Download, Bot, User } from 'lucide-react';
+import { useLang } from '../i18n';
 
 export const MobileBottomNav: React.FC = () => {
+  const { t } = useLang();
   const location = useLocation();
   const token = localStorage.getItem('biopass_token');
 
@@ -12,11 +14,11 @@ export const MobileBottomNav: React.FC = () => {
   }
 
   const navItems = [
-    { label: 'Pasaporte', path: '/dashboard', icon: HeartPulse },
-    { label: 'Kit QR', path: '/stickers', icon: QrCode },
-    { label: 'Pagos', path: '/payments', icon: CreditCard },
-    { label: 'Exportar', path: '/export', icon: Download },
-    { label: 'Asistente', path: '/bot-simulator', icon: Bot },
+    { label: t('Pasaporte', 'Passaporte', 'Passport'), path: '/dashboard', icon: HeartPulse },
+    { label: t('Kit QR', 'Kit QR', 'QR Kit'), path: '/stickers', icon: QrCode },
+    { label: t('Pagos', 'Pagamentos', 'Payments'), path: '/payments', icon: CreditCard },
+    { label: t('Exportar', 'Exportar', 'Export'), path: '/export', icon: Download },
+    { label: t('Asistente', 'Assistente', 'Assistant'), path: '/bot-simulator', icon: Bot },
   ];
 
   return (

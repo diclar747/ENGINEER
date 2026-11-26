@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '../utils/api';
 import { renderFormattedText } from '../utils/textFormat';
+import { useLang, LangSwitcher, currentLang } from '../i18n';
 
 interface ChatMessage {
   id: string;
@@ -42,6 +43,7 @@ export const BotSimulator: React.FC = () => {
   // Herramienta interna: solo admin. Guard antes de cualquier hook.
   if (!hasAdminToken()) return <Navigate to="/admin/login" replace />;
   const navigate = useNavigate();
+  const { t } = useLang();
   const [phone, setPhone] = useState(() => {
     try {
       return localStorage.getItem('biopass_sim_phone') || '';
@@ -153,7 +155,7 @@ export const BotSimulator: React.FC = () => {
         fd.append('body', text);
         if (file) fd.append('media', file, file.name);
 
-        const { data } = await axios.post(`${API_BASE_URL}/bot/simulate-message`, fd);
+        const { data } = await axios.post(`${API_BASE_URL}/bot/simulate-message`, fd, { headers: { 'X-Lang': currentLang() } });
         setMessages((p) => [
           ...p,
           {
@@ -170,7 +172,7 @@ export const BotSimulator: React.FC = () => {
           {
             id: `e-${Date.now()}`,
             sender: 'bot',
-            text: '⚠️ Error de comunicación con el motor del bot.',
+            text: t('⚠️ Error de comunicación con el motor del bot.', '⚠️ Erro de comunicação com o motor do bot.', '⚠️ Error communicating with the bot engine.'),
             timestamp: now(),
             error: true,
           },
@@ -179,7 +181,7 @@ export const BotSimulator: React.FC = () => {
         setSending(false);
       }
     },
-    [inputText, staged, sending, phone],
+    [inputText, staged, sending, phone, t],
   );
 
   // Note: a missing phone number does NOT disable the button — tapping it surfaces
@@ -197,7 +199,7 @@ export const BotSimulator: React.FC = () => {
           <button
             onClick={() => navigate('/dashboard')}
             className="p-1.5 -ml-0.5 hover:bg-white/10 rounded-full transition-colors shrink-0"
-            aria-label="Volver"
+            aria-label={t('Volver', 'Voltar', 'Back')}
           >
             <ArrowLeft className="w-6 h-6" />
           </button>
@@ -205,17 +207,18 @@ export const BotSimulator: React.FC = () => {
             <Bot className="w-6 h-6 text-emerald-300" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[15px] font-semibold leading-tight truncate">Bio-Pass · Asistente Oficial</h1>
+            <h1 className="text-[15px] font-semibold leading-tight truncate">{t('Bio-Pass · Asistente Oficial', 'Bio-Pass · Assistente Oficial', 'Bio-Pass · Official Assistant')}</h1>
             <span className="text-[11px] text-emerald-200/90 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              {sending ? 'escribiendo…' : 'en línea'}
+              {sending ? t('escribiendo…', 'digitando…', 'typing…') : t('en línea', 'online', 'online')}
             </span>
           </div>
+          <LangSwitcher tone="light" className="shrink-0" />
           <button
             onClick={() => send('REINICIAR')}
-            title="Reiniciar conversación"
+            title={t('Reiniciar conversación', 'Reiniciar conversa', 'Restart conversation')}
             className="p-2 hover:bg-white/10 rounded-full transition-colors shrink-0"
-            aria-label="Reiniciar"
+            aria-label={t('Reiniciar', 'Reiniciar', 'Restart')}
           >
             <RefreshCw className="w-5 h-5" />
           </button>
@@ -235,7 +238,7 @@ export const BotSimulator: React.FC = () => {
             phoneError ? 'text-amber-300' : 'text-slate-400'
           }`}
         >
-          {phoneError ? '👆 Poné un nº' : 'Simulás el nº'}
+          {phoneError ? t('👆 Poné un nº', '👆 Coloque um nº', '👆 Enter a number') : t('Simulás el nº', 'Você simula o nº', 'Simulating no.')}
         </span>
         <input
           ref={phoneRef}
@@ -260,8 +263,8 @@ export const BotSimulator: React.FC = () => {
         {messages.length === 0 && (
           <p className="text-center text-sm text-slate-500 mt-10 px-8 leading-relaxed">
             {phone.trim()
-              ? 'Escribí un mensaje, o tocá + para enviar una foto, PDF o sacarte una selfie. El bot procesa todo con IA.'
-              : 'Poné un número arriba para empezar a chatear con el asistente real.'}
+              ? t('Escribí un mensaje, o tocá + para enviar una foto, PDF o sacarte una selfie. El bot procesa todo con IA.', 'Digite uma mensagem, ou toque em + para enviar uma foto, PDF ou tirar uma selfie. O bot processa tudo com IA.', 'Type a message, or tap + to send a photo, PDF or take a selfie. The bot processes everything with AI.')
+              : t('Poné un número arriba para empezar a chatear con el asistente real.', 'Coloque um número acima para começar a conversar com o assistente real.', 'Enter a number above to start chatting with the real assistant.')}
           </p>
         )}
 
@@ -279,7 +282,7 @@ export const BotSimulator: React.FC = () => {
               {m.imageUrl && (
                 <img
                   src={m.imageUrl}
-                  alt="adjunto"
+                  alt={t('adjunto', 'anexo', 'attachment')}
                   className="rounded-xl mb-1 max-h-64 w-auto object-cover"
                 />
               )}
@@ -304,7 +307,7 @@ export const BotSimulator: React.FC = () => {
         {sending && (
           <div className="flex justify-start">
             <div className="bg-[#202c33] text-slate-400 rounded-2xl rounded-bl-md px-4 py-2.5 text-[15px] border border-slate-700/40">
-              escribiendo…
+              {t('escribiendo…', 'digitando…', 'typing…')}
             </div>
           </div>
         )}
@@ -323,9 +326,9 @@ export const BotSimulator: React.FC = () => {
             )}
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium truncate">{staged.file.name}</div>
-              <div className="text-[11px] text-slate-400">{prettySize(staged.file.size)} · listo para enviar</div>
+              <div className="text-[11px] text-slate-400">{prettySize(staged.file.size)} · {t('listo para enviar', 'pronto para enviar', 'ready to send')}</div>
             </div>
-            <button onClick={clearStaged} className="p-2 hover:bg-white/10 rounded-full shrink-0" aria-label="Quitar">
+            <button onClick={clearStaged} className="p-2 hover:bg-white/10 rounded-full shrink-0" aria-label={t('Quitar', 'Remover', 'Remove')}>
               <X className="w-5 h-5 text-slate-300" />
             </button>
           </div>
@@ -342,10 +345,10 @@ export const BotSimulator: React.FC = () => {
           <div className="absolute bottom-full left-2 mb-2 w-52 bg-[#233138] rounded-2xl shadow-2xl border border-black/40 overflow-hidden py-1 z-10">
             {(
               [
-                { k: 'document' as const, icon: FileText, label: 'Documento / PDF', color: 'text-violet-300' },
-                { k: 'gallery' as const, icon: ImageIcon, label: 'Galería', color: 'text-sky-300' },
-                { k: 'camera' as const, icon: Camera, label: 'Cámara', color: 'text-rose-300' },
-                { k: 'selfie' as const, icon: UserRound, label: 'Selfie', color: 'text-emerald-300' },
+                { k: 'document' as const, icon: FileText, label: t('Documento / PDF', 'Documento / PDF', 'Document / PDF'), color: 'text-violet-300' },
+                { k: 'gallery' as const, icon: ImageIcon, label: t('Galería', 'Galeria', 'Gallery'), color: 'text-sky-300' },
+                { k: 'camera' as const, icon: Camera, label: t('Cámara', 'Câmera', 'Camera'), color: 'text-rose-300' },
+                { k: 'selfie' as const, icon: UserRound, label: t('Selfie', 'Selfie', 'Selfie'), color: 'text-emerald-300' },
               ]
             ).map(({ k, icon: Icon, label, color }) => (
               <button
@@ -372,7 +375,7 @@ export const BotSimulator: React.FC = () => {
           className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform ${
             attachOpen ? 'bg-white/10 rotate-45' : 'hover:bg-white/5'
           }`}
-          aria-label="Adjuntar"
+          aria-label={t('Adjuntar', 'Anexar', 'Attach')}
         >
           <Plus className="w-6 h-6 text-slate-200" />
         </button>
@@ -387,7 +390,7 @@ export const BotSimulator: React.FC = () => {
             }
           }}
           rows={1}
-          placeholder="Escribí un mensaje"
+          placeholder={t('Escribí un mensaje', 'Digite uma mensagem', 'Type a message')}
           className="flex-1 min-w-0 resize-none bg-[#2a3942] text-white text-base px-4 py-2.5 rounded-3xl outline-none focus:ring-1 focus:ring-emerald-600 placeholder-slate-400 max-h-32"
         />
 
@@ -395,7 +398,7 @@ export const BotSimulator: React.FC = () => {
           onClick={() => send()}
           disabled={!canSend}
           className="w-11 h-11 rounded-full bg-[#00a884] hover:bg-[#06cf9c] disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-md active:scale-95 transition-transform"
-          aria-label="Enviar"
+          aria-label={t('Enviar', 'Enviar', 'Send')}
         >
           <Send className="w-5 h-5" />
         </button>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Activity, Zap, Heart, ShieldAlert, Pill, AlertOctagon } from 'lucide-react';
 import { stripAsterisks } from '../utils/textFormat';
+import { useLang } from '../i18n';
 
 interface RiskBadgesProps {
   conditions: string[] | string;
@@ -13,6 +14,7 @@ export const RiskBadges: React.FC<RiskBadgesProps> = ({
   allergies,
   contraindicatedMeds,
 }) => {
+  const { t } = useLang();
   let condList: string[] = [];
   try {
     if (Array.isArray(conditions)) {
@@ -59,7 +61,7 @@ export const RiskBadges: React.FC<RiskBadgesProps> = ({
           })}
         </div>
       ) : (
-        <p className="text-xs text-fg-muted italic">Sin condiciones médicas críticas registradas.</p>
+        <p className="text-xs text-fg-muted italic">{t('Sin condiciones médicas críticas registradas.', 'Nenhuma condição médica crítica registrada.', 'No critical medical conditions recorded.')}</p>
       )}
 
       {/* Severe Allergies Warning Box */}
@@ -71,7 +73,7 @@ export const RiskBadges: React.FC<RiskBadgesProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <h4 className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-300 flex items-center gap-1.5">
-                <span>⚠️ ALERGIAS SEVERAS / RIESGO DE ANAFILAXIA</span>
+                <span>⚠️ {t('ALERGIAS SEVERAS / RIESGO DE ANAFILAXIA', 'ALERGIAS GRAVES / RISCO DE ANAFILAXIA', 'SEVERE ALLERGIES / ANAPHYLAXIS RISK')}</span>
               </h4>
               <p className="mt-1 text-sm sm:text-base font-bold text-fg leading-relaxed">
                 {cleanAllergies}
@@ -90,7 +92,7 @@ export const RiskBadges: React.FC<RiskBadgesProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-300 flex items-center gap-1.5">
-                <span>⛔ MEDICAMENTOS CONTRAINDICADOS</span>
+                <span>⛔ {t('MEDICAMENTOS CONTRAINDICADOS', 'MEDICAMENTOS CONTRAINDICADOS', 'CONTRAINDICATED MEDICATIONS')}</span>
               </h4>
               <p className="mt-1 text-xs sm:text-sm font-bold text-amber-100 leading-relaxed">
                 {cleanMeds}

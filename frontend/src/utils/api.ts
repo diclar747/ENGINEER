@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { clearSessionPin } from './pinSession';
+import { currentLang } from '../i18n';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api';
 
@@ -16,6 +17,8 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Idioma de la web → el backend responde los mensajes en ese idioma.
+  config.headers['X-Lang'] = currentLang();
   return config;
 });
 

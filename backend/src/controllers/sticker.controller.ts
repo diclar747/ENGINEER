@@ -3,6 +3,7 @@ import { prisma } from '../database/prisma';
 import { QrPdfService } from '../services/qr-pdf.service';
 import { StorageService } from '../storage/storage.service';
 import { AuthenticatedRequest } from '../security/jwt';
+import { T } from '../config/i18n';
 
 export class StickerController {
   public static async downloadStickerPdf(req: Request, res: Response): Promise<void> {
@@ -14,7 +15,7 @@ export class StickerController {
     });
 
     if (!user) {
-      res.status(404).json({ error: 'Usuario no encontrado' });
+      res.status(404).json({ error: T('Usuario no encontrado', 'Usuário não encontrado', 'User not found') });
       return;
     }
 
@@ -32,7 +33,7 @@ export class StickerController {
       res.setHeader('Content-Disposition', `attachment; filename="BioPass_Sticker_3x3cm_${user.emergencyToken.slice(0, 8)}.pdf"`);
       res.send(sticker.pdfBuffer);
     } catch (err: any) {
-      res.status(500).json({ error: 'Error generando PDF de sticker', details: err.message });
+      res.status(500).json({ error: T('Error generando PDF de sticker', 'Erro ao gerar o PDF do adesivo', 'Error generating the sticker PDF'), details: err.message });
     }
   }
 
@@ -43,13 +44,13 @@ export class StickerController {
       res.setHeader('Content-Type', 'image/png');
       res.send(qrBuffer);
     } catch (err: any) {
-      res.status(500).json({ error: 'Error generando imagen QR', details: err.message });
+      res.status(500).json({ error: T('Error generando imagen QR', 'Erro ao gerar a imagem do QR', 'Error generating the QR image'), details: err.message });
     }
   }
 
   public static async updateCoBranding(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: 'Unauthorized' });
+      res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') });
       return;
     }
 

@@ -1,5 +1,6 @@
 import rateLimit from 'express-rate-limit';
 import type { Request } from 'express';
+import { T } from '../config/i18n';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -23,7 +24,7 @@ export const authLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => `auth:${clientIp(req)}`,
-  message: { error: 'Demasiados intentos. Esperá unos minutos e intentá de nuevo.' },
+  message: () => ({ error: T('Demasiados intentos. Esperá unos minutos e intentá de nuevo.', 'Muitas tentativas. Aguarde alguns minutos e tente novamente.', 'Too many attempts. Please wait a few minutes and try again.') }),
 });
 
 /** Web self-registration is a multi-step wizard (~12 posts), so it needs more
@@ -34,7 +35,7 @@ export const registerLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => `reg:${clientIp(req)}`,
-  message: { error: 'Demasiadas peticiones de registro. Esperá unos minutos e intentá de nuevo.' },
+  message: () => ({ error: T('Demasiadas peticiones de registro. Esperá unos minutos e intentá de nuevo.', 'Muitas solicitações de cadastro. Aguarde alguns minutos e tente novamente.', 'Too many registration requests. Please wait a few minutes and try again.') }),
 });
 
 /** Tight limiter specifically for OTP issuance to prevent WhatsApp spam / cost abuse. */
@@ -48,7 +49,7 @@ export const otpRequestLimiter = rateLimit({
     const phone = (body.phoneNumber || '').replace(/[^0-9]/g, '');
     return phone ? `otp:${phone}` : `otp:ip:${clientIp(req)}`;
   },
-  message: { error: 'Ya pediste varios códigos. Esperá unos minutos antes de solicitar otro.' },
+  message: () => ({ error: T('Ya pediste varios códigos. Esperá unos minutos antes de solicitar otro.', 'Você já pediu vários códigos. Aguarde alguns minutos antes de solicitar outro.', 'You have already requested several codes. Please wait a few minutes before requesting another.') }),
 });
 
 /** Moderate limiter for the public emergency card (allow real rescuers, stop scraping). */
@@ -58,7 +59,7 @@ export const emergencyLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => `emg:${clientIp(req)}`,
-  message: { error: 'Límite de consultas alcanzado. Intentá nuevamente en unos minutos.' },
+  message: () => ({ error: T('Límite de consultas alcanzado. Intentá nuevamente en unos minutos.', 'Limite de consultas atingido. Tente novamente em alguns minutos.', 'Request limit reached. Please try again in a few minutes.') }),
 });
 
 /** General API safety net. */
@@ -68,5 +69,5 @@ export const globalLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => `g:${clientIp(req)}`,
-  message: { error: 'Rate limit excedido.' },
+  message: () => ({ error: T('Rate limit excedido.', 'Limite de requisições excedido.', 'Rate limit exceeded.') }),
 });

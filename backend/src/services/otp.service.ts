@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../database/prisma';
 import { config } from '../config';
-import { pick } from '../config/i18n';
+import { pick, T } from '../config/i18n';
 import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
 import { OtpPurpose } from '@prisma/client';
@@ -115,19 +115,19 @@ export class OtpService {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (!otp) return { ok: false, reason: 'No hay un código activo. Solicitá uno nuevo.' };
+    if (!otp) return { ok: false, reason: T('No hay un código activo. Solicitá uno nuevo.', 'Não há um código ativo. Solicite um novo.', 'There is no active code. Request a new one.') };
     if (otp.expiresAt.getTime() < Date.now()) {
-      return { ok: false, reason: 'El código expiró. Solicitá uno nuevo.' };
+      return { ok: false, reason: T('El código expiró. Solicitá uno nuevo.', 'O código expirou. Solicite um novo.', 'The code has expired. Request a new one.') };
     }
     if (otp.attempts >= config.otp.maxAttempts) {
       await prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
-      return { ok: false, reason: 'Demasiados intentos. Solicitá un código nuevo.' };
+      return { ok: false, reason: T('Demasiados intentos. Solicitá un código nuevo.', 'Muitas tentativas. Solicite um código novo.', 'Too many attempts. Request a new code.') };
     }
 
     const match = await bcrypt.compare(String(code || '').trim(), otp.codeHash);
     if (!match) {
       await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
-      return { ok: false, reason: 'Código incorrecto.' };
+      return { ok: false, reason: T('Código incorrecto.', 'Código incorreto.', 'Incorrect code.') };
     }
 
     await prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });

@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, X, Loader2 } from 'lucide-react';
+import { useLang } from '../../i18n';
 
 /* ────────────────────────────  Confirm dialog  ──────────────────────────── */
 
@@ -31,6 +32,7 @@ export const useToast = () => useContext(ToastCtx);
 /* ────────────────────────────────  Provider  ───────────────────────────── */
 
 export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t: tl } = useLang();
   const [dlg, setDlg] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -84,7 +86,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     <AlertTriangle className="w-5 h-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-base font-black text-fg">{dlg.title || 'Confirmar acción'}</h2>
+                    <h2 className="text-base font-black text-fg">{dlg.title || tl('Confirmar acción', 'Confirmar ação', 'Confirm action')}</h2>
                     <div className="mt-1 text-sm text-fg-soft leading-relaxed">{dlg.message}</div>
                   </div>
                 </div>
@@ -94,7 +96,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     disabled={busy}
                     className="px-4 py-2 rounded-xl bg-muted text-fg-soft text-sm font-bold hover:bg-muted/70 disabled:opacity-50"
                   >
-                    {dlg.cancelText || 'Cancelar'}
+                    {dlg.cancelText || tl('Cancelar', 'Cancelar', 'Cancel')}
                   </button>
                   <button
                     onClick={() => { setBusy(true); close(true); }}
@@ -106,7 +108,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     }`}
                   >
                     {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {dlg.confirmText || 'Confirmar'}
+                    {dlg.confirmText || tl('Confirmar', 'Confirmar', 'Confirm')}
                   </button>
                 </div>
               </div>
@@ -131,7 +133,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 >
                   <Icon className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="text-xs font-semibold leading-snug flex-1">{t.text}</span>
-                  <button onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} className="opacity-60 hover:opacity-100">
+                  <button onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label={tl('Cerrar', 'Fechar', 'Close')} className="opacity-60 hover:opacity-100">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
