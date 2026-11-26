@@ -15,13 +15,17 @@ import { VoiceController } from '../controllers/voice.controller';
 import { AuditController } from '../controllers/audit.controller';
 import { authMiddleware, optionalAuthMiddleware } from '../security/jwt';
 import { authLimiter, otpRequestLimiter, emergencyLimiter, registerLimiter } from '../security/rate-limit';
-import { TERMS_HTML } from '../legal/terms';
+import { renderTermsHtml, termsLangFromRequest } from '../legal/terms';
 
 const router = Router();
 
 // Términos y Condiciones (enlazado por el bot en el registro y por la web).
-router.get('/legal/terminos', (_req, res) => {
-  res.type('html').send(TERMS_HTML);
+// Idioma: ?lang=es|pt|en, o el Accept-Language del navegador; por defecto español.
+router.get('/legal/terminos', (req, res) => {
+  const lang = termsLangFromRequest(req.query.lang, req.headers['accept-language']);
+  res.setHeader('Content-Language', lang);
+  res.setHeader('Vary', 'Accept-Language');
+  res.type('html').send(renderTermsHtml(lang));
 });
 const upload = multer({
   storage: multer.memoryStorage(),

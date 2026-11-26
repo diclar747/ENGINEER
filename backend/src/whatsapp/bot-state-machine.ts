@@ -44,6 +44,7 @@ import { NlpHandler } from './nlp-handler';
 import { IntentRouter, nowInParaguay, refineInterpretation, nameMatches } from './intent-router';
 import { whatsappBot } from './baileys.client';
 import { config } from '../config';
+import { termsUrl as termsUrlFor } from '../legal/terms';
 import bcrypt from 'bcryptjs';
 
 export interface InboundMessage {
@@ -1191,7 +1192,7 @@ export class BotStateMachine {
         : 'ES';
       await updateState('STEP1B_TERMS', { language: dbLang }, { language: dbLang });
 
-      const termsUrl = `${config.baseUrl}/api/legal/terminos`;
+      const termsUrl = termsUrlFor(dbLang);
       const idiomaMsg =
         dbLang === 'GN' ? "✅ *Ñe'ẽ: Guaraní.*"
         : dbLang === 'PT' ? '✅ *Idioma: Português.*'
@@ -1227,7 +1228,7 @@ export class BotStateMachine {
       const t = norm(cleanText);
       const accepted = /\b(acepto|aceito|i accept|accept|de acuerdo|si acepto|sim aceito|yes)\b/.test(t) || t === '1';
       if (!accepted) {
-        const termsUrl = `${config.baseUrl}/api/legal/terminos`;
+        const termsUrl = termsUrlFor(lang);
         return {
           replyText: tr(
             `Para usar Bio-Pass necesitás aceptar los Términos:\n${termsUrl}\n\nRespondé *ACEPTO* para continuar.`,
