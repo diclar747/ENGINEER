@@ -7,6 +7,7 @@ import { OtpService } from './otp.service';
 import { MedicationReminderService } from './medication-reminder.service';
 import { AppointmentService } from './appointment.service';
 import { AiPromptService } from './ai-prompt.service';
+import { pick, fmtDateFor } from '../config/i18n';
 import { PushService } from './push.service';
 
 /**
@@ -113,50 +114,101 @@ export class CronService {
     console.log('⏰ CRON: renovaciones (08:00 diario) + OTP (horario) + recordatorios de medicación (cada 1 min)');
   }
 
-  /** Texto de cada aviso de cobranza. `daysLeft` solo se usa en el aviso previo. */
+  /** Texto de cada aviso de cobranza, en el idioma del titular. `daysLeft` solo se usa en el aviso previo. */
   public static buildNotice(stage: BillingStage, order: OrderInfo, opts: { daysLeft?: number; expiry?: Date; lang?: string } = {}): { title: string; text: string } {
-    const pay = PaymentService.payBlock(order, opts.lang);
-    const fecha = opts.expiry ? opts.expiry.toLocaleDateString('es-PY', { timeZone: config.timezone }) : '';
+    const lang = opts.lang;
+    const pay = PaymentService.payBlock(order, lang);
+    const fecha = opts.expiry ? fmtDateFor(opts.expiry, lang) : '';
     switch (stage) {
       case 'D_MINUS_5':
       case 'D_MINUS_3':
       case 'D_MINUS_1': {
         const n = Math.max(1, opts.daysLeft ?? (stage === 'D_MINUS_1' ? 1 : stage === 'D_MINUS_3' ? 3 : 5));
-        const cuando = n === 1 ? 'mañana' : `en *${n} días*`;
+        const one = n === 1;
         return {
-          title: `⏳ Tu Bio-Pass vence ${n === 1 ? 'mañana' : `en ${n} días`}`,
-          text:
-            `⏳ *AVISO DE RENOVACIÓN BIO-PASS*\n\n` +
-            `Tu Bio-Pass vence ${cuando}${fecha ? ` (el ${fecha})` : ''}.\n` +
-            `Renovalo ahora y seguís con tu QR de emergencia y tu historial médico sin interrupciones.\n\n` +
-            pay,
+          title: pick(lang, {
+            es: `⏳ Tu Bio-Pass vence ${one ? 'mañana' : `en ${n} días`}`,
+            pt: `⏳ Seu Bio-Pass vence ${one ? 'amanhã' : `em ${n} dias`}`,
+            en: `⏳ Your Bio-Pass expires ${one ? 'tomorrow' : `in ${n} days`}`,
+          }),
+          text: pick(lang, {
+            es:
+              `⏳ *AVISO DE RENOVACIÓN BIO-PASS*\n\n` +
+              `Tu Bio-Pass vence ${one ? 'mañana' : `en *${n} días*`}${fecha ? ` (el ${fecha})` : ''}.\n` +
+              `Renovalo ahora y seguís con tu QR de emergencia y tu historial médico sin interrupciones.\n\n` +
+              pay,
+            pt:
+              `⏳ *AVISO DE RENOVAÇÃO BIO-PASS*\n\n` +
+              `Seu Bio-Pass vence ${one ? 'amanhã' : `em *${n} dias*`}${fecha ? ` (em ${fecha})` : ''}.\n` +
+              `Renove agora e continue com seu QR de emergência e seu histórico médico sem interrupções.\n\n` +
+              pay,
+            en:
+              `⏳ *BIO-PASS RENEWAL NOTICE*\n\n` +
+              `Your Bio-Pass expires ${one ? 'tomorrow' : `in *${n} days*`}${fecha ? ` (on ${fecha})` : ''}.\n` +
+              `Renew now to keep your emergency QR code and medical history without interruption.\n\n` +
+              pay,
+          }),
         };
       }
       case 'D_0':
         return {
-          title: '🚨 Hoy vence tu Bio-Pass',
-          text:
-            `🚨 *HOY VENCE TU BIO-PASS*\n\n` +
-            `Tu suscripción llegó a su fecha de vencimiento.\n` +
-            `Pagá hoy para mantener tu QR de emergencia activo y visible ante paramédicos.\n\n` +
-            pay,
+          title: pick(lang, { es: '🚨 Hoy vence tu Bio-Pass', pt: '🚨 Seu Bio-Pass vence hoje', en: '🚨 Your Bio-Pass expires today' }),
+          text: pick(lang, {
+            es:
+              `🚨 *HOY VENCE TU BIO-PASS*\n\n` +
+              `Tu suscripción llegó a su fecha de vencimiento.\n` +
+              `Pagá hoy para mantener tu QR de emergencia activo y visible ante paramédicos.\n\n` +
+              pay,
+            pt:
+              `🚨 *SEU BIO-PASS VENCE HOJE*\n\n` +
+              `Sua assinatura chegou à data de vencimento.\n` +
+              `Pague hoje para manter seu QR de emergência ativo e visível para os socorristas.\n\n` +
+              pay,
+            en:
+              `🚨 *YOUR BIO-PASS EXPIRES TODAY*\n\n` +
+              `Your subscription has reached its expiration date.\n` +
+              `Pay today to keep your emergency QR code active and visible to paramedics.\n\n` +
+              pay,
+          }),
         };
       case 'D_PLUS_3':
         return {
-          title: '⚠️ Tu Bio-Pass está vencido',
-          text:
-            `⚠️ *TU BIO-PASS ESTÁ VENCIDO*\n\n` +
-            `Tu suscripción venció hace *3 días*. Por ahora tu QR sigue funcionando, pero si no se regulariza la cuenta pasa a *en espera* y el QR se apaga.\n\n` +
-            pay,
+          title: pick(lang, { es: '⚠️ Tu Bio-Pass está vencido', pt: '⚠️ Seu Bio-Pass está vencido', en: '⚠️ Your Bio-Pass has expired' }),
+          text: pick(lang, {
+            es:
+              `⚠️ *TU BIO-PASS ESTÁ VENCIDO*\n\n` +
+              `Tu suscripción venció hace *3 días*. Por ahora tu QR sigue funcionando, pero si no se regulariza la cuenta pasa a *en espera* y el QR se apaga.\n\n` +
+              pay,
+            pt:
+              `⚠️ *SEU BIO-PASS ESTÁ VENCIDO*\n\n` +
+              `Sua assinatura venceu há *3 dias*. Por enquanto seu QR continua funcionando, mas se não for regularizada a conta fica *em espera* e o QR é desativado.\n\n` +
+              pay,
+            en:
+              `⚠️ *YOUR BIO-PASS HAS EXPIRED*\n\n` +
+              `Your subscription expired *3 days ago*. Your QR code still works for now, but if it isn't settled the account will be put *on hold* and the QR code will be turned off.\n\n` +
+              pay,
+          }),
         };
       case 'D_PLUS_20_STANDBY':
         return {
-          title: '⏸️ Tu Bio-Pass quedó en espera',
-          text:
-            `⏸️ *TU BIO-PASS QUEDÓ EN ESPERA*\n\n` +
-            `Pasaron 20 días desde el vencimiento sin registrar el pago, así que tu QR de emergencia quedó *desactivado*.\n\n` +
-            `Tus datos, estudios y recetas siguen guardados y *no se borra nada*. Tampoco hay multa: pagando la cuota normal todo vuelve a funcionar al instante.\n\n` +
-            pay,
+          title: pick(lang, { es: '⏸️ Tu Bio-Pass quedó en espera', pt: '⏸️ Seu Bio-Pass ficou em espera', en: '⏸️ Your Bio-Pass is on hold' }),
+          text: pick(lang, {
+            es:
+              `⏸️ *TU BIO-PASS QUEDÓ EN ESPERA*\n\n` +
+              `Pasaron 20 días desde el vencimiento sin registrar el pago, así que tu QR de emergencia quedó *desactivado*.\n\n` +
+              `Tus datos, estudios y recetas siguen guardados y *no se borra nada*. Tampoco hay multa: pagando la cuota normal todo vuelve a funcionar al instante.\n\n` +
+              pay,
+            pt:
+              `⏸️ *SEU BIO-PASS FICOU EM ESPERA*\n\n` +
+              `Passaram 20 dias desde o vencimento sem registro de pagamento, por isso seu QR de emergência foi *desativado*.\n\n` +
+              `Seus dados, exames e receitas continuam guardados e *nada é apagado*. Também não há multa: pagando a mensalidade normal, tudo volta a funcionar na hora.\n\n` +
+              pay,
+            en:
+              `⏸️ *YOUR BIO-PASS IS ON HOLD*\n\n` +
+              `20 days have passed since the expiration date with no payment recorded, so your emergency QR code has been *deactivated*.\n\n` +
+              `Your data, clinical records and prescriptions are still saved and *nothing is deleted*. There is no penalty either: paying the regular fee brings everything back instantly.\n\n` +
+              pay,
+          }),
         };
     }
   }
@@ -241,7 +293,11 @@ export class CronService {
     const sub = await PaymentService.currentSubscription(user.id);
     const order = await PaymentService.getRenewalOrder(user.id);
     const notice = this.buildNotice(stage, order, { daysLeft: 5, expiry: sub?.expiryDate, lang: user.language });
-    const text = `🧪 _PRUEBA — así llega este aviso. Tu cuenta no cambió._\n\n${notice.text}`;
+    const text = pick(user.language, {
+      es: `🧪 _PRUEBA — así llega este aviso. Tu cuenta no cambió._`,
+      pt: `🧪 _TESTE — é assim que este aviso chega. Sua conta não mudou._`,
+      en: `🧪 _TEST — this is how this notice arrives. Your account did not change._`,
+    }) + `\n\n${notice.text}`;
     const sent = await whatsappBot.sendMessage(user.whatsappJid || user.phoneNumber, text);
     return sent ? { ok: true, text } : { ok: false, error: 'WhatsApp no está conectado o no se pudo enviar.', text };
   }

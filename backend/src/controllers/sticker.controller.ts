@@ -25,6 +25,7 @@ export class StickerController {
         bloodType: user.bloodType || 'O+',
         organizationName: user.organization?.name,
         organizationLogoUrl: user.organization?.logoUrl || undefined,
+        lang: user.language,
       });
 
       res.setHeader('Content-Type', 'application/pdf');

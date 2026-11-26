@@ -4,6 +4,7 @@ import { NiroService } from './niro.service';
 import { PushService } from './push.service';
 import { parseMedications, formatMedications, normName } from './medication.util';
 import { config } from '../config';
+import { pick, uiLang, localeFor, T, currentLang } from '../config/i18n';
 
 export interface ParsedReminder {
   medication: string;
@@ -208,15 +209,17 @@ const LEAD_LABEL: Record<number, string> = {
   1440: '1 día',
 };
 function leadLabel(mins: number): string {
+  const cl = currentLang();
+  if (cl === 'pt' || cl === 'en') return leadLabelL(mins, cl);
   return LEAD_LABEL[mins] || (mins % 60 === 0 ? `${mins / 60} h` : `${mins} min`);
 }
 /** "cada 8 h" · "cada 2 días" (cuando el intervalo es múltiplo de 24). */
 function intervalLabel(hours: number): string {
   if (hours % 24 === 0) {
     const d = hours / 24;
-    return d === 1 ? 'cada 24 h' : `cada ${d} días`;
+    return T(d === 1 ? 'cada 24 h' : `cada ${d} días`, d === 1 ? 'a cada 24 h' : `a cada ${d} dias`, d === 1 ? 'every 24 h' : `every ${d} days`);
   }
-  return `cada ${hours} h`;
+  return T(`cada ${hours} h`, `a cada ${hours} h`, `every ${hours} h`);
 }
 /** Anticipación efectiva para un TURNO: por defecto 1 hora (60 min) si no se especificó.
  *  Si el usuario indicó minutos específicos (ej: 20 min, 15 min, 30 min, 10 min), se respeta exactamente. */
@@ -226,7 +229,7 @@ function apptLead(mins?: number | null): number {
 
 const TZ = () => config.timezone || 'America/Asuncion';
 function fmtDateTime(d: Date): string {
-  return d.toLocaleString('es-PY', {
+  return d.toLocaleString(localeFor(currentLang()), {
     timeZone: TZ(),
     weekday: 'long',
     day: '2-digit',
@@ -241,7 +244,7 @@ function fmtHHMM(d: Date): string {
   return d.toLocaleTimeString('en-GB', { timeZone: TZ(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 function humanIn(ms: number): string {
-  if (ms <= 60_000) return 'menos de 1 min';
+  if (ms <= 60_000) return T('menos de 1 min', 'menos de 1 min', 'less than 1 min');
   const totalMin = Math.round(ms / 60_000);
   const d = Math.floor(totalMin / 1440);
   const h = Math.floor((totalMin % 1440) / 60);
@@ -255,7 +258,7 @@ function fmtNextDose(d: Date, from: Date = new Date()): string {
   const hh = fmtHHMM(d);
   if (dayOf(d) === dayOf(from)) return `~${hh}`;
   const tomorrow = new Date(from.getTime() + 86_400_000);
-  if (dayOf(d) === dayOf(tomorrow)) return `mañana ~${hh}`;
+  if (dayOf(d) === dayOf(tomorrow)) return T(`mañana ~${hh}`, `amanhã ~${hh}`, `tomorrow ~${hh}`);
   return `${d.toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit' })} ~${hh}`;
 }
 
@@ -282,10 +285,48 @@ function tzOffsetMs(at: Date, tz: string): number {
 function fmtApptDay(d: Date, from: Date = new Date()): string {
   const dayOf = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: TZ() });
   const hh = fmtHHMM(d);
-  const dayName = d.toLocaleDateString('es-PY', { timeZone: TZ(), weekday: 'long', day: '2-digit', month: '2-digit' });
-  if (dayOf(d) === dayOf(from)) return `hoy (${dayName}) a las ${hh}`;
-  if (dayOf(d) === dayOf(new Date(from.getTime() + 86_400_000))) return `mañana (${dayName}) a las ${hh}`;
-  return `${dayName} a las ${hh}`;
+  const dayName = d.toLocaleDateString(localeFor(currentLang()), { timeZone: TZ(), weekday: 'long', day: '2-digit', month: '2-digit' });
+  if (dayOf(d) === dayOf(from)) return T(`hoy (${dayName}) a las ${hh}`, `hoje (${dayName}) às ${hh}`, `today (${dayName}) at ${hh}`);
+  if (dayOf(d) === dayOf(new Date(from.getTime() + 86_400_000))) return T(`mañana (${dayName}) a las ${hh}`, `amanhã (${dayName}) às ${hh}`, `tomorrow (${dayName}) at ${hh}`);
+  return T(`${dayName} a las ${hh}`, `${dayName} às ${hh}`, `${dayName} at ${hh}`);
+}
+
+/* ---- Versiones con idioma (es/gn → español, pt, en) para los avisos automáticos del tick ---- */
+const LEAD_LABEL_PT: Record<number, string> = { 10: '10 minutos', 15: '15 minutos', 20: '20 minutos', 30: 'meia hora', 45: '45 minutos', 60: '1 hora', 90: '1 hora e meia', 120: '2 horas', 180: '3 horas', 1440: '1 dia' };
+const LEAD_LABEL_EN: Record<number, string> = { 10: '10 minutes', 15: '15 minutes', 20: '20 minutes', 30: 'half an hour', 45: '45 minutes', 60: '1 hour', 90: '1 hour and a half', 120: '2 hours', 180: '3 hours', 1440: '1 day' };
+function leadLabelL(mins: number, lang?: string | null): string {
+  const l = uiLang(lang);
+  if (l === 'pt') return LEAD_LABEL_PT[mins] || (mins % 60 === 0 ? `${mins / 60} h` : `${mins} min`);
+  if (l === 'en') return LEAD_LABEL_EN[mins] || (mins % 60 === 0 ? `${mins / 60} h` : `${mins} min`);
+  return leadLabel(mins);
+}
+function humanInL(ms: number, lang?: string | null): string {
+  const l = uiLang(lang);
+  if (l !== 'pt' && l !== 'en') return humanIn(ms);
+  if (ms <= 60_000) return l === 'pt' ? 'menos de 1 min' : 'less than 1 min';
+  const totalMin = Math.round(ms / 60_000);
+  const d = Math.floor(totalMin / 1440);
+  const h = Math.floor((totalMin % 1440) / 60);
+  const m = totalMin % 60;
+  const dayW = l === 'pt' ? (d > 1 ? 'dias' : 'dia') : d > 1 ? 'days' : 'day';
+  if (d) return `${d} ${dayW}${h ? ` ${h} h` : ''}`;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+function fmtDateTimeL(d: Date, lang?: string | null): string {
+  const l = uiLang(lang);
+  if (l !== 'pt' && l !== 'en') return fmtDateTime(d);
+  return d.toLocaleString(localeFor(l), { timeZone: TZ(), weekday: 'long', day: '2-digit', month: '2-digit', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+}
+function fmtApptDayL(d: Date, lang?: string | null, from: Date = new Date()): string {
+  const l = uiLang(lang);
+  if (l !== 'pt' && l !== 'en') return fmtApptDay(d, from);
+  const dayOf = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: TZ() });
+  const hh = fmtHHMM(d);
+  const dayName = d.toLocaleDateString(localeFor(l), { timeZone: TZ(), weekday: 'long', day: '2-digit', month: '2-digit' });
+  const at = l === 'pt' ? 'às' : 'at';
+  if (dayOf(d) === dayOf(from)) return `${l === 'pt' ? 'hoje' : 'today'} (${dayName}) ${at} ${hh}`;
+  if (dayOf(d) === dayOf(new Date(from.getTime() + 86_400_000))) return `${l === 'pt' ? 'amanhã' : 'tomorrow'} (${dayName}) ${at} ${hh}`;
+  return `${dayName} ${at} ${hh}`;
 }
 
 export class MedicationReminderService {
@@ -304,8 +345,8 @@ export class MedicationReminderService {
     const dayOf = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: TZ() });
     const when = (d: Date) => {
       const hh = fmtHHMM(d);
-      if (dayOf(d) === dayOf(now)) return `hoy ${hh}`;
-      if (dayOf(d) === dayOf(new Date(now.getTime() + 86_400_000))) return `mañana ${hh}`;
+      if (dayOf(d) === dayOf(now)) return T(`hoy ${hh}`, `hoje ${hh}`, `today ${hh}`);
+      if (dayOf(d) === dayOf(new Date(now.getTime() + 86_400_000))) return T(`mañana ${hh}`, `amanhã ${hh}`, `tomorrow ${hh}`);
       return `${d.toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit' })} ${hh}`;
     };
     const joinTimes = (ts: string[]) => (ts.length <= 1 ? ts.join('') : `${ts.slice(0, -1).join(', ')} y ${ts[ts.length - 1]}`);
@@ -335,11 +376,11 @@ export class MedicationReminderService {
     };
     const describe = (r: (typeof rows)[number]): string => {
       const title = `*${r.medication}*${r.dose ? ` (${r.dose})` : ''}`;
-      if (!r.active) return `• ${title} — 🔕 aviso pausado`;
+      if (!r.active) return `• ${title} — 🔕 ` + T('aviso pausado', 'aviso pausado', 'reminder paused');
       const nx = nextDoses(r)[0];
-      const until = r.endsAt ? ` · hasta el ${new Date(r.endsAt).toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit' })}` : '';
+      const until = T(r.endsAt ? ` · hasta el ${new Date(r.endsAt).toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit' })}` : '', r.endsAt ? ` · até ${new Date(r.endsAt).toLocaleDateString('pt-BR', { timeZone: TZ(), day: '2-digit', month: '2-digit' })}` : '', r.endsAt ? ` · until ${new Date(r.endsAt).toLocaleDateString('en-GB', { timeZone: TZ(), day: '2-digit', month: '2-digit' })}` : '');
       if (r.scheduleKind === 'INTERVAL') {
-        return `• ${title}\n      🔁 ${intervalLabel(r.intervalHours || 8)}${until}${nx ? ` · próxima: ${when(nx)}` : ''}`;
+        return T(`• ${title}\n      🔁 ${intervalLabel(r.intervalHours || 8)}${until}${nx ? ` · próxima: ${when(nx)}` : ''}`, `• ${title}\n      🔁 ${intervalLabel(r.intervalHours || 8)}${until}${nx ? ` · próxima: ${when(nx)}` : ''}`, `• ${title}\n      🔁 ${intervalLabel(r.intervalHours || 8)}${until}${nx ? ` · next: ${when(nx)}` : ''}`);
       }
       let ts: string[] = [];
       try {
@@ -347,30 +388,44 @@ export class MedicationReminderService {
       } catch {
         /* noop */
       }
-      return `• ${title}\n      ⏰ ${joinTimes(ts)}, todos los días${until}${nx ? ` · próxima: ${when(nx)}` : ''}`;
+      return T(`• ${title}\n      ⏰ ${joinTimes(ts)}, todos los días${until}${nx ? ` · próxima: ${when(nx)}` : ''}`, `• ${title}\n      ⏰ ${joinTimes(ts)}, todos os dias${until}${nx ? ` · próxima: ${when(nx)}` : ''}`, `• ${title}\n      ⏰ ${joinTimes(ts)}, every day${until}${nx ? ` · next: ${when(nx)}` : ''}`);
     };
 
     if (name) {
       const hit = rows.filter((r) => normName(r.medication).includes(normName(name)) || normName(name).includes(normName(r.medication)));
       if (hit.length) {
         const nx = hit.flatMap(nextDoses).sort((a, b) => a.getTime() - b.getTime())[0];
-        return (
+        return T((
           hit.map(describe).join('\n') +
           (nx ? `\n\n⏭️ Te toca ${when(nx)} (en ${humanIn(nx.getTime() - now.getTime())}). Te aviso ${leadLabel(Math.max(1, hit[0].leadMinutes || 10))} antes y a la hora.` : '') +
           `\n\n_Para cambiarlo: "cambiá el horario de ${hit[0].medication.split(/\s+/)[0]} a las …" · Para borrarlo: "borrá ${hit[0].medication.split(/\s+/)[0]}"_`
-        );
+        ), (
+          hit.map(describe).join('\n') +
+          (nx ? `\n\n⏭️ Próxima dose: ${when(nx)} (em ${humanIn(nx.getTime() - now.getTime())}). Vou te avisar ${leadLabel(Math.max(1, hit[0].leadMinutes || 10))} antes e na hora.` : '') +
+          `\n\n_Para alterar: "mude o horário de ${hit[0].medication.split(/\s+/)[0]} para as …" · Para apagar: "apague ${hit[0].medication.split(/\s+/)[0]}"_`
+        ), (
+          hit.map(describe).join('\n') +
+          (nx ? `\n\n⏭️ Next dose: ${when(nx)} (in ${humanIn(nx.getTime() - now.getTime())}). I'll remind you ${leadLabel(Math.max(1, hit[0].leadMinutes || 10))} before and right on time.` : '') +
+          `\n\n_To change it: "change the time of ${hit[0].medication.split(/\s+/)[0]} to …" · To delete it: "delete ${hit[0].medication.split(/\s+/)[0]}"_`
+        ));
       }
     }
 
     const loaded = parseMedications(u?.currentMedications ?? null).filter(
       (m) => !rows.some((r) => normName(r.medication).includes(normName(m.name)) || normName(m.name).includes(normName(r.medication)))
     );
-    const loadedBlock = loaded.length ? `\n\n📋 *Cargados en tu ficha, sin horario de aviso:* ${loaded.map((m) => m.name).join(', ')}` : '';
+    const loadedBlock = T(loaded.length ? `\n\n📋 *Cargados en tu ficha, sin horario de aviso:* ${loaded.map((m) => m.name).join(', ')}` : '', loaded.length ? `\n\n📋 *Cadastrados na sua ficha, sem horário de aviso:* ${loaded.map((m) => m.name).join(', ')}` : '', loaded.length ? `\n\n📋 *Saved in your record, with no reminder time:* ${loaded.map((m) => m.name).join(', ')}` : '');
     if (!rows.length) {
-      return (
+      return T((
         `💊 *No tenés medicamentos con horario registrados.*${loadedBlock}\n\n` +
         `_Para que te avise, decime por ejemplo: "Losartán 50 mg a las 8 y a las 20" o "ibuprofeno cada 8 horas"._`
-      );
+      ), (
+        `💊 *Você não tem medicamentos com horário cadastrados.*${loadedBlock}\n\n` +
+        `_Para eu te avisar, me diga por exemplo: "Losartán 50 mg às 8 e às 20" ou "ibuprofeno a cada 8 horas"._`
+      ), (
+        `💊 *You have no medications with scheduled times.*${loadedBlock}\n\n` +
+        `_So I can remind you, tell me for example: "Losartán 50 mg at 8 and at 20" or "ibuprofeno every 8 hours"._`
+      ));
     }
 
     const upcoming = rows
@@ -382,25 +437,35 @@ export class MedicationReminderService {
     let nextBlock = '';
     if (todayLeft.length) {
       nextBlock =
-        `\n\n⏭️ *Te falta tomar hoy:*\n` +
+        T(`\n\n⏭️ *Te falta tomar hoy:*\n`, `\n\n⏭️ *Ainda falta tomar hoje:*\n`, `\n\n⏭️ *Still to take today:*\n`) +
         todayLeft
           .slice(0, 8)
           .map((x, i) => `${i === 0 ? '👉' : '•'} ${fmtHHMM(x.at)} — ${x.label}${i === 0 ? ` _(en ${humanIn(x.at.getTime() - now.getTime())})_` : ''}`)
           .join('\n');
     } else if (upcoming.length) {
-      nextBlock = `\n\n✅ Por hoy no te queda ninguna toma.\n⏭️ La próxima: *${upcoming[0].label}* — ${when(upcoming[0].at)}`;
+      nextBlock = T(`\n\n✅ Por hoy no te queda ninguna toma.\n⏭️ La próxima: *${upcoming[0].label}* — ${when(upcoming[0].at)}`, `\n\n✅ Por hoje não resta nenhuma dose.\n⏭️ A próxima: *${upcoming[0].label}* — ${when(upcoming[0].at)}`, `\n\n✅ No more doses left for today.\n⏭️ The next one: *${upcoming[0].label}* — ${when(upcoming[0].at)}`);
     }
-    const howBlock = active.length
+    const howBlock = T(active.length
       ? `\n\n🔔 Te aviso ${leads.length === 1 ? `${leadLabel(leads[0])} antes` : 'antes'} y a la hora de cada toma, por WhatsApp y notificación.`
-      : '';
+      : '', active.length
+      ? `\n\n🔔 Vou te avisar ${leads.length === 1 ? `${leadLabel(leads[0])} antes` : 'antes'} e na hora de cada dose, por WhatsApp e notificação.`
+      : '', active.length
+      ? `\n\n🔔 I'll remind you ${leads.length === 1 ? `${leadLabel(leads[0])} before` : 'beforehand'} and at the time of each dose, via WhatsApp and notification.`
+      : '');
     if (opts.onlyNext) return (nextBlock + howBlock).trim();
     const ex = rows[0].medication.split(/\s+/)[0];
     const helpBlock =
-      `\n\n✏️ *Para cambiar o borrar*, escribime o mandame un audio:\n` +
+      T(`\n\n✏️ *Para cambiar o borrar*, escribime o mandame un audio:\n` +
       `• _"cambiá el horario de ${ex} a las 9 y a las 21"_\n` +
       `• _"borrá el recordatorio de ${ex}"_\n` +
-      `• _"pausá ${ex}"_ (deja de avisar sin borrarlo)`;
-    return `💊 *Tus medicamentos con horario (${rows.length}):*\n\n${rows.map(describe).join('\n')}${nextBlock}${howBlock}${loadedBlock}${helpBlock}`;
+      `• _"pausá ${ex}"_ (deja de avisar sin borrarlo)`, `\n\n✏️ *Para alterar ou apagar*, me escreva ou mande um áudio:\n` +
+      `• _"mude o horário de ${ex} para as 9 e as 21"_\n` +
+      `• _"apague o lembrete de ${ex}"_\n` +
+      `• _"pause ${ex}"_ (para de avisar sem apagar)`, `\n\n✏️ *To change or delete*, write to me or send a voice note:\n` +
+      `• _"change the time of ${ex} to 9 and 21"_\n` +
+      `• _"delete the reminder for ${ex}"_\n` +
+      `• _"pause ${ex}"_ (stops reminding without deleting it)`);
+    return T(`💊 *Tus medicamentos con horario (${rows.length}):*\n\n${rows.map(describe).join('\n')}${nextBlock}${howBlock}${loadedBlock}${helpBlock}`, `💊 *Seus medicamentos com horário (${rows.length}):*\n\n${rows.map(describe).join('\n')}${nextBlock}${howBlock}${loadedBlock}${helpBlock}`, `💊 *Your scheduled medications (${rows.length}):*\n\n${rows.map(describe).join('\n')}${nextBlock}${howBlock}${loadedBlock}${helpBlock}`);
   }
 
   /** Fecha local de Paraguay ("2026-09-15" + "10:00") → instante real. null si es inválida. */
@@ -430,14 +495,20 @@ export class MedicationReminderService {
       return (
         `*${i + 1}.* 🩺 *${r.medication}*\n` +
         `      📅 ${fmtApptDay(w, now)} · faltan ${humanIn(w.getTime() - now.getTime())}\n` +
-        (r.active ? `      🔔 te aviso ${leadLabel(apptLead(r.leadMinutes))} antes` : `      🔕 aviso pausado`)
+        (r.active ? T(`      🔔 te aviso ${leadLabel(apptLead(r.leadMinutes))} antes`, `      🔔 aviso ${leadLabel(apptLead(r.leadMinutes))} antes`, `      🔔 I'll remind you ${leadLabel(apptLead(r.leadMinutes))} before`) : T(`      🔕 aviso pausado`, `      🔕 aviso pausado`, `      🔕 reminder paused`))
       );
     };
     if (!appts.length) {
-      return (
+      return T((
         `✅ *No tenés citas pendientes.*\n\n` +
         `_Si querés agendar una, decime por ejemplo: "cita con el cardiólogo el jueves a las 10"._`
-      );
+      ), (
+        `✅ *Você não tem consultas pendentes.*\n\n` +
+        `_Se quiser agendar uma, me diga por exemplo: "consulta com o cardiologista na quinta às 10"._`
+      ), (
+        `✅ *You have no upcoming appointments.*\n\n` +
+        `_If you want to book one, tell me for example: "appointment with the cardiologist on Thursday at 10"._`
+      ));
     }
     const key =
       dateFilter === 'today'
@@ -449,16 +520,22 @@ export class MedicationReminderService {
       const sameDay = appts.filter((r) => new Date(r.whenAt!).toLocaleDateString('en-CA', { timeZone: TZ() }) === key);
       const todayKey = now.toLocaleDateString('en-CA', { timeZone: TZ() });
       const tomorrowKey = new Date(now.getTime() + 86_400_000).toLocaleDateString('en-CA', { timeZone: TZ() });
-      const dayWord = key === todayKey ? 'hoy' : key === tomorrowKey ? 'mañana' : `el ${key.split('-').reverse().slice(0, 2).join('/')}`;
+      const dayWord = T(key === todayKey ? 'hoy' : key === tomorrowKey ? 'mañana' : `el ${key.split('-').reverse().slice(0, 2).join('/')}`, key === todayKey ? 'hoje' : key === tomorrowKey ? 'amanhã' : `em ${key.split('-').reverse().slice(0, 2).join('/')}`, key === todayKey ? 'today' : key === tomorrowKey ? 'tomorrow' : `on ${key.split('-').reverse().slice(0, 2).join('/')}`);
       if (!sameDay.length) {
-        return (
+        return T((
           `📅 *${dayWord.charAt(0).toUpperCase() + dayWord.slice(1)} no tenés citas.*\n\n` +
           `Tu próxima cita:\n${line(appts[0], 0)}`
-        );
+        ), (
+          `📅 *${dayWord.charAt(0).toUpperCase() + dayWord.slice(1)} você não tem consultas.*\n\n` +
+          `Sua próxima consulta:\n${line(appts[0], 0)}`
+        ), (
+          `📅 *${dayWord.charAt(0).toUpperCase() + dayWord.slice(1)} you have no appointments.*\n\n` +
+          `Your next appointment:\n${line(appts[0], 0)}`
+        ));
       }
-      return `🩺 *Tus citas ${dayWord === 'hoy' || dayWord === 'mañana' ? `de ${dayWord}` : `del ${dayWord.slice(3)}`} (${sameDay.length}):*\n\n${sameDay.map(line).join('\n\n')}`;
+      return T(`🩺 *Tus citas ${dayWord === 'hoy' || dayWord === 'mañana' ? `de ${dayWord}` : `del ${dayWord.slice(3)}`} (${sameDay.length}):*\n\n${sameDay.map(line).join('\n\n')}`, `🩺 *Suas consultas ${dayWord === 'hoje' || dayWord === 'amanhã' ? `de ${dayWord}` : `do dia ${dayWord.slice(3)}`} (${sameDay.length}):*\n\n${sameDay.map(line).join('\n\n')}`, `🩺 *Your appointments ${dayWord === 'today' || dayWord === 'tomorrow' ? `for ${dayWord}` : `on ${dayWord.slice(3)}`} (${sameDay.length}):*\n\n${sameDay.map(line).join('\n\n')}`);
     }
-    return `🩺 *Tus citas pendientes (${appts.length}):*\n\n${appts.map(line).join('\n\n')}`;
+    return T(`🩺 *Tus citas pendientes (${appts.length}):*\n\n${appts.map(line).join('\n\n')}`, `🩺 *Suas consultas pendentes (${appts.length}):*\n\n${appts.map(line).join('\n\n')}`, `🩺 *Your upcoming appointments (${appts.length}):*\n\n${appts.map(line).join('\n\n')}`);
   }
 
   /**
@@ -980,35 +1057,59 @@ export class MedicationReminderService {
   static describeDraft(d: Partial<ReminderDraft>): string {
     if (d.kind === 'APPOINTMENT') {
       const when = d.whenAt ? fmtDateTime(new Date(d.whenAt)) : '—';
-      const lead = d.leadMinutes ? ` · aviso ${leadLabel(d.leadMinutes)} antes` : '';
+      const lead = d.leadMinutes ? T(` · aviso ${leadLabel(d.leadMinutes)} antes`, ` · aviso ${leadLabel(d.leadMinutes)} antes`, ` · reminder ${leadLabel(d.leadMinutes)} before`) : '';
       const dayA = (v: string) => new Date(v).toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit', year: 'numeric' });
       const vig =
-        d.startsAt && d.endsAt
+        T(d.startsAt && d.endsAt
           ? `\n📆 avisos del ${dayA(d.startsAt)} al ${dayA(d.endsAt)}`
           : d.endsAt
             ? `\n📆 avisos hasta el ${dayA(d.endsAt)} (después para solo)`
             : d.startsAt
               ? `\n📆 avisos desde el ${dayA(d.startsAt)}`
-              : `\n📆 avisos hasta el día del turno (después para solo)`;
+              : `\n📆 avisos hasta el día del turno (después para solo)`, d.startsAt && d.endsAt
+          ? `\n📆 avisos de ${dayA(d.startsAt)} a ${dayA(d.endsAt)}`
+          : d.endsAt
+            ? `\n📆 avisos até ${dayA(d.endsAt)} (depois para sozinho)`
+            : d.startsAt
+              ? `\n📆 avisos a partir de ${dayA(d.startsAt)}`
+              : `\n📆 avisos até o dia da consulta (depois para sozinho)`, d.startsAt && d.endsAt
+          ? `\n📆 reminders from ${dayA(d.startsAt)} to ${dayA(d.endsAt)}`
+          : d.endsAt
+            ? `\n📆 reminders until ${dayA(d.endsAt)} (then stops on its own)`
+            : d.startsAt
+              ? `\n📆 reminders starting ${dayA(d.startsAt)}`
+              : `\n📆 reminders until the day of the appointment (then stops on its own)`);
       return `🩺 *${this.cap(d.medication || 'Consulta médica')}*\n📅 ${when}${lead}${vig}`;
     }
     const dose = d.dose ? ` (${d.dose})` : '';
     const day = (v: string) => new Date(v).toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit', year: 'numeric' });
     const until =
-      d.startsAt && d.endsAt
+      T(d.startsAt && d.endsAt
         ? `\n📆 del ${day(d.startsAt)} al ${day(d.endsAt)} (después se desactiva solo)`
         : d.endsAt
           ? `\n📆 hasta el ${day(d.endsAt)} (después se desactiva solo)`
           : d.startsAt
             ? `\n📆 desde el ${day(d.startsAt)} (sin fecha de fin)`
-            : `\n📆 sin fecha de fin (avisa hasta que lo pares o lo borres)`;
+            : `\n📆 sin fecha de fin (avisa hasta que lo pares o lo borres)`, d.startsAt && d.endsAt
+        ? `\n📆 de ${day(d.startsAt)} a ${day(d.endsAt)} (depois se desativa sozinho)`
+        : d.endsAt
+          ? `\n📆 até ${day(d.endsAt)} (depois se desativa sozinho)`
+          : d.startsAt
+            ? `\n📆 a partir de ${day(d.startsAt)} (sem data de término)`
+            : `\n📆 sem data de término (avisa até você pausar ou apagar)`, d.startsAt && d.endsAt
+        ? `\n📆 from ${day(d.startsAt)} to ${day(d.endsAt)} (then turns off on its own)`
+        : d.endsAt
+          ? `\n📆 until ${day(d.endsAt)} (then turns off on its own)`
+          : d.startsAt
+            ? `\n📆 starting ${day(d.startsAt)} (no end date)`
+            : `\n📆 no end date (reminds you until you stop or delete it)`);
     if (d.scheduleKind === 'INTERVAL') {
       const anchor = d.anchorAt ? new Date(d.anchorAt) : new Date();
       const next = this.computeNextDose(anchor, d.intervalHours || 8);
-      const lead = d.leadMinutes && d.leadMinutes !== 10 ? ` · aviso ${leadLabel(d.leadMinutes)} antes` : '';
-      return `💊 *${this.cap(d.medication || '')}*${dose}\n🔁 ${intervalLabel(d.intervalHours || 8)} · próxima ${fmtNextDose(next)}${lead}${until}`;
+      const lead = d.leadMinutes && d.leadMinutes !== 10 ? T(` · aviso ${leadLabel(d.leadMinutes)} antes`, ` · aviso ${leadLabel(d.leadMinutes)} antes`, ` · reminder ${leadLabel(d.leadMinutes)} before`) : '';
+      return T(`💊 *${this.cap(d.medication || '')}*${dose}\n🔁 ${intervalLabel(d.intervalHours || 8)} · próxima ${fmtNextDose(next)}${lead}${until}`, `💊 *${this.cap(d.medication || '')}*${dose}\n🔁 ${intervalLabel(d.intervalHours || 8)} · próxima ${fmtNextDose(next)}${lead}${until}`, `💊 *${this.cap(d.medication || '')}*${dose}\n🔁 ${intervalLabel(d.intervalHours || 8)} · next ${fmtNextDose(next)}${lead}${until}`);
     }
-    return `💊 *${this.cap(d.medication || '')}*${dose}\n⏰ ${(d.times || []).join(', ')} todos los días${until}`;
+    return T(`💊 *${this.cap(d.medication || '')}*${dose}\n⏰ ${(d.times || []).join(', ')} todos los días${until}`, `💊 *${this.cap(d.medication || '')}*${dose}\n⏰ ${(d.times || []).join(', ')} todos os dias${until}`, `💊 *${this.cap(d.medication || '')}*${dose}\n⏰ ${(d.times || []).join(', ')} every day${until}`);
   }
 
   /** Persiste un borrador ya confirmado. Calcula `nextDoseAt` para INTERVAL. */
@@ -1034,8 +1135,8 @@ export class MedicationReminderService {
         const dtLocal = fmtDateTime(new Date(created.whenAt));
         PushService.notify(
           userId,
-          '📅 Cita médica agendada',
-          `Tu turno para "${created.medication}" quedó agendado para el ${dtLocal}. Te avisaremos con anticipación.`,
+          T('📅 Cita médica agendada', '📅 Consulta médica agendada', '📅 Medical appointment scheduled'),
+          T(`Tu turno para "${created.medication}" quedó agendado para el ${dtLocal}. Te avisaremos con anticipación.`, `Sua consulta para "${created.medication}" foi agendada para ${dtLocal}. Vamos te avisar com antecedência.`, `Your appointment for "${created.medication}" is scheduled for ${dtLocal}. We'll remind you ahead of time.`),
           { tag: `reminder-created-${created.id}`, url: '/dashboard' }
         );
       }
@@ -1064,8 +1165,8 @@ export class MedicationReminderService {
     const created = await prisma.medicationReminder.create({ data });
     PushService.notify(
       userId,
-      '⏰ Recordatorio activado',
-      `Recordatorio para "${created.medication}" activado. Te avisaremos en cada toma programada.`,
+      T('⏰ Recordatorio activado', '⏰ Lembrete ativado', '⏰ Reminder activated'),
+      T(`Recordatorio para "${created.medication}" activado. Te avisaremos en cada toma programada.`, `Lembrete para "${created.medication}" ativado. Vamos te avisar em cada dose programada.`, `Reminder for "${created.medication}" activated. We'll notify you at every scheduled dose.`),
       { tag: `reminder-created-${created.id}`, url: '/dashboard' }
     );
     return created;
@@ -1142,12 +1243,12 @@ export class MedicationReminderService {
     if (!rows.length) return '';
     return rows
       .map((r, i) => {
-        const state = r.active ? '' : ' _(pausado)_';
+        const state = r.active ? '' : T(' _(pausado)_', ' _(pausado)_', ' _(paused)_');
         const dayShort = (v: Date) => new Date(v).toLocaleDateString('es-PY', { timeZone: TZ(), day: '2-digit', month: '2-digit' });
         const pend = (r as any).startsAt && new Date((r as any).startsAt).getTime() > Date.now();
         const until =
-          (pend ? ` · empieza ${dayShort((r as any).startsAt)}` : '') +
-          (r.endsAt ? ` · hasta ${dayShort(r.endsAt)}` : '');
+          (pend ? T(` · empieza ${dayShort((r as any).startsAt)}`, ` · começa ${dayShort((r as any).startsAt)}`, ` · starts ${dayShort((r as any).startsAt)}`) : '') +
+          (r.endsAt ? T(` · hasta ${dayShort(r.endsAt)}`, ` · até ${dayShort(r.endsAt)}`, ` · until ${dayShort(r.endsAt)}`) : '');
         if (r.kind === 'APPOINTMENT') {
           const w = r.whenAt
             ? new Date(r.whenAt).toLocaleString('es-PY', {
@@ -1162,7 +1263,7 @@ export class MedicationReminderService {
           return `*${i + 1}.* 🩺 *${r.medication}* — 📅 ${w}${state}`;
         }
         if (r.scheduleKind === 'INTERVAL') {
-          const nx = r.nextDoseAt ? ` · próxima ${fmtNextDose(new Date(r.nextDoseAt))}` : '';
+          const nx = T(r.nextDoseAt ? ` · próxima ${fmtNextDose(new Date(r.nextDoseAt))}` : '', r.nextDoseAt ? ` · próxima ${fmtNextDose(new Date(r.nextDoseAt))}` : '', r.nextDoseAt ? ` · next ${fmtNextDose(new Date(r.nextDoseAt))}` : '');
           return `*${i + 1}.* 💊 *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — 🔁 ${intervalLabel(r.intervalHours || 8)}${nx}${until}${state}`;
         }
         let hs: string[] = [];
@@ -1236,19 +1337,27 @@ export class MedicationReminderService {
     // recordatorio ("necesito registrar… ya tomé uno hace una hora" = el "ya tomé" es
     // el ancla de un recordatorio NUEVO, lo maneja el router de creación).
     const isJustTook =
-      (/\b(ya\s+tom[eé]|reci[eé]n\s+tom[eé]|tom[eé]\s+(mi|el|la|un[ao]|ya))\b/.test(t) || /^tom[eé]\b/.test(t)) &&
+      (/\b(ya\s+tom[eé]|reci[eé]n\s+tom[eé]|tom[eé]\s+(mi|el|la|un[ao]|ya))\b/.test(t) || /^tom[eé]\b/.test(t) ||
+        /\b(j[aá]\s+tomei|acabei\s+de\s+tomar|i\s+took|i'?ve\s+taken|just\s+took|took\s+it)\b/.test(t) || /^tomei\b/.test(t)) &&
       !/(necesito|quiero|voy\s+a|debo|tengo\s+que\s+tomar|registrar|program|configurar|hac(er|es|é|éme|eme)\s+.{0,15}recordar|hagas?\s+recordar|record(a|á)r?me|avis(a|á)r?me|cargar\s+un\s+horario|cada\s+\d{1,2}\s*(h|hora)|por\s+\d+\s+(d[ií]a|semana))/.test(
         t
       );
     if (isJustTook) {
-      const nameHint = t.replace(/.*\btom[eé]\b/, '').replace(/\b(mi|el|la|un[ao]|ya|pastilla|remedio|medicaci[oó]n|reci[eé]n)\b/g, '').trim();
+      const nameHint = t
+        .replace(/.*\b(tom[eé]|tomei|tomar|took(\s+it)?|taken)\b/, '')
+        .replace(/\b(mi|el|la|un[ao]|ya|pastilla|remedio|medicaci[oó]n|reci[eé]n|o|a|meu|minha|rem[eé]dio|my|the|pill|medication|medicine|it)\b/g, '')
+        .trim();
       const targets = medReminders.filter(
         (r) => r.scheduleKind === 'INTERVAL' && (!nameHint || normName(r.medication).includes(normName(nameHint)) || normName(nameHint).includes(normName(r.medication)))
       );
       if (!targets.length) {
-        return medReminders.some((r) => r.scheduleKind === 'INTERVAL')
+        return T(medReminders.some((r) => r.scheduleKind === 'INTERVAL')
           ? 'No encontré ese medicamento entre tus recordatorios "cada X horas". Escribí *5* para verlos.'
-          : 'No tenés recordatorios "cada X horas" cargados. Los de horario fijo se avisan solos a la hora — no hace falta que confirmes.';
+          : 'No tenés recordatorios "cada X horas" cargados. Los de horario fijo se avisan solos a la hora — no hace falta que confirmes.', medReminders.some((r) => r.scheduleKind === 'INTERVAL')
+          ? 'Não encontrei esse medicamento entre seus lembretes "a cada X horas". Escreva *5* para vê-los.'
+          : 'Você não tem lembretes "a cada X horas" cadastrados. Os de horário fixo avisam sozinhos na hora — não precisa confirmar.', medReminders.some((r) => r.scheduleKind === 'INTERVAL')
+          ? 'I couldn\'t find that medication among your "every X hours" reminders. Type *5* to see them.'
+          : 'You have no "every X hours" reminders set up. Fixed-time ones go off on their own at the right time — no need to confirm.');
       }
       const lines: string[] = [];
       for (const r of targets) {
@@ -1257,9 +1366,9 @@ export class MedicationReminderService {
           where: { id: r.id },
           data: { anchorAt: now, nextDoseAt: next, lastSentSlot: null },
         });
-        lines.push(`💊 *${r.medication}* — próxima toma ~${fmtHHMM(next)}`);
+        lines.push(T(`💊 *${r.medication}* — próxima toma ~${fmtHHMM(next)}`, `💊 *${r.medication}* — próxima dose ~${fmtHHMM(next)}`, `💊 *${r.medication}* — next dose ~${fmtHHMM(next)}`));
       }
-      return `✅ Anotado que tomaste ahora.\n${lines.join('\n')}`;
+      return T(`✅ Anotado que tomaste ahora.\n${lines.join('\n')}`, `✅ Anotado que você tomou agora.\n${lines.join('\n')}`, `✅ Noted that you just took it.\n${lines.join('\n')}`);
     }
 
     // --- "¿qué cita tengo registrada?" / "¿tengo turno?" / "¿cuándo es mi próximo turno?" ---
@@ -1299,20 +1408,34 @@ export class MedicationReminderService {
       !/\b(cargar|carg|subir|sub[íi]|subime|alzar|alz|guardar|guard|agregar|agreg|anotar|anot|registrar|registr|adjuntar|dar\s+de\s+alta)\b/.test(t)
     ) {
       const parts: string[] = [];
-      if (medList.length) parts.push(`💊 *Tu medicación cargada (${medList.length}):*\n${formatMedications(medList, { max: 20 })}`);
+      if (medList.length) parts.push(T(`💊 *Tu medicación cargada (${medList.length}):*\n${formatMedications(medList, { max: 20 })}`, `💊 *Sua medicação cadastrada (${medList.length}):*\n${formatMedications(medList, { max: 20 })}`, `💊 *Your saved medications (${medList.length}):*\n${formatMedications(medList, { max: 20 })}`));
       if (medReminders.length) {
         parts.push(
-          `⏰ *Con recordatorio:*\n` +
+          T(`⏰ *Con recordatorio:*\n` +
             medReminders
               .map((r) =>
                 r.scheduleKind === 'INTERVAL'
                   ? `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${intervalLabel(r.intervalHours || 8)}`
                   : `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${(JSON.parse(r.times || '[]') as string[]).join(', ')}`
               )
-              .join('\n')
+              .join('\n'), `⏰ *Com lembrete:*\n` +
+            medReminders
+              .map((r) =>
+                r.scheduleKind === 'INTERVAL'
+                  ? `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${intervalLabel(r.intervalHours || 8)}`
+                  : `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${(JSON.parse(r.times || '[]') as string[]).join(', ')}`
+              )
+              .join('\n'), `⏰ *With reminder:*\n` +
+            medReminders
+              .map((r) =>
+                r.scheduleKind === 'INTERVAL'
+                  ? `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${intervalLabel(r.intervalHours || 8)}`
+                  : `• *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${(JSON.parse(r.times || '[]') as string[]).join(', ')}`
+              )
+              .join('\n'))
         );
       }
-      if (!parts.length) return 'Todavía no tenés medicación cargada. Escribí *1* para cargar un medicamento o *5* para programar un horario.';
+      if (!parts.length) return T('Todavía no tenés medicación cargada. Escribí *1* para cargar un medicamento o *5* para programar un horario.', 'Você ainda não tem medicação cadastrada. Escreva *1* para cadastrar um medicamento ou *5* para programar um horário.', 'You have no medications saved yet. Type *1* to add a medication or *5* to schedule a time.');
       return parts.join('\n\n');
     }
 
@@ -1328,9 +1451,9 @@ export class MedicationReminderService {
       if (hit) {
         if (hit.scheduleKind === 'INTERVAL') {
           const nx = hit.nextDoseAt ? fmtNextDose(new Date(hit.nextDoseAt)) : '—';
-          return `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${intervalLabel(hit.intervalHours || 8)} · próxima ${nx}.`;
+          return T(`💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${intervalLabel(hit.intervalHours || 8)} · próxima ${nx}.`, `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${intervalLabel(hit.intervalHours || 8)} · próxima ${nx}.`, `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${intervalLabel(hit.intervalHours || 8)} · next ${nx}.`);
         }
-        return `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${(JSON.parse(hit.times || '[]') as string[]).join(', ')} todos los días.`;
+        return T(`💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${(JSON.parse(hit.times || '[]') as string[]).join(', ')} todos los días.`, `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${(JSON.parse(hit.times || '[]') as string[]).join(', ')} todos os dias.`, `💊 *${hit.medication}*${hit.dose ? ` (${hit.dose})` : ''}: ${(JSON.parse(hit.times || '[]') as string[]).join(', ')} every day.`);
       }
       // no lo encontró por nombre → cae a "próxima toma"
     }
@@ -1345,16 +1468,26 @@ export class MedicationReminderService {
       );
     if (asksDose || (isQuestion && /\b(remedi|pastill|medicaci|medicament|tom[ae]|tomar|dosis)\b/.test(t))) {
       if (!upcoming.length) {
-        return medList.length
+        return T(medList.length
           ? `💊 *Tu medicación cargada:*\n${formatMedications(medList, { max: 20 })}\n\n_No tenés horarios de aviso programados — escribí *5* para agregarlos._`
-          : 'No tenés medicación con horario cargada. Escribí *5* para programar una (ej: _"Losartán cada 8 horas"_).';
+          : 'No tenés medicación con horario cargada. Escribí *5* para programar una (ej: _"Losartán cada 8 horas"_).', medList.length
+          ? `💊 *Sua medicação cadastrada:*\n${formatMedications(medList, { max: 20 })}\n\n_Você não tem horários de aviso programados — escreva *5* para adicioná-los._`
+          : 'Você não tem medicação com horário cadastrada. Escreva *5* para programar uma (ex: _"Losartán a cada 8 horas"_).', medList.length
+          ? `💊 *Your saved medications:*\n${formatMedications(medList, { max: 20 })}\n\n_You have no reminder times scheduled — type *5* to add them._`
+          : 'You have no medications with a scheduled time. Type *5* to schedule one (e.g. _"Losartán every 8 hours"_).');
       }
       const next = upcoming[0];
       const rest = upcoming.slice(1, 4).map((u) => `• ${u.label} — ${fmtHHMM(u.at)}`);
-      return (
+      return T((
         `⏭️ *Tu próxima toma:* ${next.label}\n🕒 ${fmtHHMM(next.at)} (en ${humanIn(next.at.getTime() - now.getTime())})` +
         (rest.length ? `\n\n*Después:*\n${rest.join('\n')}` : '')
-      );
+      ), (
+        `⏭️ *Sua próxima dose:* ${next.label}\n🕒 ${fmtHHMM(next.at)} (em ${humanIn(next.at.getTime() - now.getTime())})` +
+        (rest.length ? `\n\n*Depois:*\n${rest.join('\n')}` : '')
+      ), (
+        `⏭️ *Your next dose:* ${next.label}\n🕒 ${fmtHHMM(next.at)} (in ${humanIn(next.at.getTime() - now.getTime())})` +
+        (rest.length ? `\n\n*After that:*\n${rest.join('\n')}` : '')
+      ));
     }
 
     return null;
@@ -1436,12 +1569,24 @@ export class MedicationReminderService {
         const gnEnd = r.user.language === 'GN';
         const esCita = r.kind === 'APPOINTMENT';
         if (r.lastSentSlot !== 'ENDED') {
+          const ul = r.user.language;
           const msg = gnEnd
             ? `✅ *${r.medication}* — opa. Ndorohechavéima momandu'a.`
             : esCita
-              ? `✅ Llegó la fecha final de los avisos de *${r.medication}*. No te aviso más por esta cita. _Si la seguís necesitando, escribí *6* y cargala de nuevo._`
-              : `✅ Terminó el tratamiento de *${r.medication}*. No te aviso más por este. _Si seguís tomándolo, escribí *5* y cargalo de nuevo._`;
-          if (await deliver(r.user.id, r.user.whatsappJid || r.user.phoneNumber, msg, { title: esCita ? '✅ Avisos terminados' : '✅ Tratamiento terminado', body: msg, opts: { tag: `reminder-${r.id}` } })) {
+              ? pick(ul, {
+                  es: `✅ Llegó la fecha final de los avisos de *${r.medication}*. No te aviso más por esta cita. _Si la seguís necesitando, escribí *6* y cargala de nuevo._`,
+                  pt: `✅ Chegou a data final dos avisos de *${r.medication}*. Não vou mais avisar sobre esta consulta. _Se ainda precisar, escreva *6* e cadastre de novo._`,
+                  en: `✅ The reminders for *${r.medication}* have reached their end date. I won't remind you about this appointment anymore. _If you still need it, type *6* and add it again._`,
+                })
+              : pick(ul, {
+                  es: `✅ Terminó el tratamiento de *${r.medication}*. No te aviso más por este. _Si seguís tomándolo, escribí *5* y cargalo de nuevo._`,
+                  pt: `✅ O tratamento de *${r.medication}* terminou. Não vou mais avisar sobre ele. _Se continuar tomando, escreva *5* e cadastre de novo._`,
+                  en: `✅ The *${r.medication}* treatment has ended. I won't remind you about it anymore. _If you keep taking it, type *5* and add it again._`,
+                });
+          const endTitle = esCita
+            ? pick(ul, { es: '✅ Avisos terminados', pt: '✅ Avisos encerrados', en: '✅ Reminders ended' })
+            : pick(ul, { es: '✅ Tratamiento terminado', pt: '✅ Tratamento encerrado', en: '✅ Treatment ended' });
+          if (await deliver(r.user.id, r.user.whatsappJid || r.user.phoneNumber, msg, { title: endTitle, body: msg, opts: { tag: `reminder-${r.id}` } })) {
             await prisma.medicationReminder.update({ where: { id: r.id }, data: { active: false, lastSentSlot: 'ENDED' } });
             sent++;
           }
@@ -1452,6 +1597,7 @@ export class MedicationReminderService {
       }
 
       const gn = r.user.language === 'GN';
+      const ul = r.user.language;
       const target = r.user.whatsappJid || r.user.phoneNumber;
       const lead = r.kind === 'APPOINTMENT' ? apptLead(r.leadMinutes) : Math.max(1, r.leadMinutes || 10);
 
@@ -1459,7 +1605,7 @@ export class MedicationReminderService {
       if (r.kind === 'APPOINTMENT') {
         if (!r.whenAt) continue;
         const whenMs = new Date(r.whenAt).getTime();
-        const dtLocal = fmtDateTime(new Date(r.whenAt));
+        const dtLocal = fmtDateTimeL(new Date(r.whenAt), ul);
         // Avisos ya mandados de este turno, acumulados ("D-1,LEAD,LEAD2"). Antes se
         // guardaba UNO solo y cada aviso pisaba al otro: con aviso principal (1 h) +
         // segundo aviso (10 min), a partir de los 10 min antes el tick los mandaba
@@ -1478,17 +1624,25 @@ export class MedicationReminderService {
         const lead2 = r.secondLeadMinutes && r.secondLeadMinutes < lead ? r.secondLeadMinutes : null;
         // "Faltan" = lo que falta DE VERDAD (si el turno se cargó tarde o el bot
         // estuvo desconectado, no decir "falta 1 hora" cuando faltan 5 minutos).
-        const faltan = untilAppt > 60_000 ? humanIn(untilAppt) : 'ya es la hora';
+        const faltan = untilAppt > 60_000 ? humanInL(untilAppt, ul) : pick(ul, { es: 'ya es la hora', pt: 'já é a hora', en: "it's time now" });
 
         // Cortesía 24 h antes (salvo que el aviso pedido ya sea de ~1 día).
         if (lead < 1200 && !sentTags.has('D-1') && !sentTags.has('LEAD') && !sentTags.has('LEAD2') && untilAppt <= 24 * 3600_000 && untilAppt > 24 * 3600_000 - 6 * 60_000) {
           const msg = gn
             ? `📅 *Momandu'a: turno* ko'ẽrõ\n\n🩺 *${r.medication}*\n🕒 ${dtLocal}\n\n_Ehecha nde pasaporte médico bio-pass.cnid.com.py_`
-            : `📅 *Recordatorio: Turno médico mañana*\n\n🩺 *${r.medication}*\n🕒 *Fecha y hora:* ${dtLocal}\n\n_Tené a mano tus estudios y recetas en Bio-Pass._`;
+            : pick(ul, {
+                es: `📅 *Recordatorio: Turno médico mañana*\n\n🩺 *${r.medication}*\n🕒 *Fecha y hora:* ${dtLocal}\n\n_Tené a mano tus estudios y recetas en Bio-Pass._`,
+                pt: `📅 *Lembrete: Consulta médica amanhã*\n\n🩺 *${r.medication}*\n🕒 *Data e hora:* ${dtLocal}\n\n_Tenha à mão seus exames e receitas no Bio-Pass._`,
+                en: `📅 *Reminder: Medical appointment tomorrow*\n\n🩺 *${r.medication}*\n🕒 *Date and time:* ${dtLocal}\n\n_Keep your clinical records and prescriptions handy in Bio-Pass._`,
+              });
           if (
             await deliver(r.user.id, target, msg, {
-              title: '📅 Turno médico mañana',
-              body: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abrí tu pasaporte Bio-Pass.`,
+              title: pick(ul, { es: '📅 Turno médico mañana', pt: '📅 Consulta médica amanhã', en: '📅 Medical appointment tomorrow' }),
+              body: pick(ul, {
+                es: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abrí tu pasaporte Bio-Pass.`,
+                pt: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abra seu passaporte Bio-Pass.`,
+                en: `🩺 ${r.medication} · 🕒 ${dtLocal}. Open your Bio-Pass passport.`,
+              }),
               opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true },
             })
           ) {
@@ -1506,11 +1660,19 @@ export class MedicationReminderService {
         if (!sentTags.has('LEAD') && !sentTags.has('LEAD2') && mainDue) {
           const msg = gn
             ? `📅 *Turno* — *${r.medication}*\n🕒 ${dtLocal}\n\n_${faltan}._`
-            : `📅 *Recordatorio de tu turno médico*\n\n🩺 *${r.medication}*\n🕒 *Cuándo:* ${fmtApptDay(new Date(r.whenAt))}\n⏱️ *Faltan:* ${faltan}. No faltes.\n\n_Tu médico puede escanear tu QR para ver tus antecedentes._`;
+            : pick(ul, {
+                es: `📅 *Recordatorio de tu turno médico*\n\n🩺 *${r.medication}*\n🕒 *Cuándo:* ${fmtApptDayL(new Date(r.whenAt), ul)}\n⏱️ *Faltan:* ${faltan}. No faltes.\n\n_Tu médico puede escanear tu QR para ver tus antecedentes._`,
+                pt: `📅 *Lembrete da sua consulta médica*\n\n🩺 *${r.medication}*\n🕒 *Quando:* ${fmtApptDayL(new Date(r.whenAt), ul)}\n⏱️ *Faltam:* ${faltan}. Não falte.\n\n_Seu médico pode escanear seu QR para ver seus antecedentes._`,
+                en: `📅 *Your medical appointment reminder*\n\n🩺 *${r.medication}*\n🕒 *When:* ${fmtApptDayL(new Date(r.whenAt), ul)}\n⏱️ *Time left:* ${faltan}. Don't miss it.\n\n_Your doctor can scan your QR code to see your medical history._`,
+              });
           if (
             await deliver(r.user.id, target, msg, {
-              title: `📅 Tu turno médico (faltan ${faltan})`,
-              body: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abrí tu ficha médica.`,
+              title: pick(ul, { es: `📅 Tu turno médico (faltan ${faltan})`, pt: `📅 Sua consulta médica (faltam ${faltan})`, en: `📅 Your medical appointment (in ${faltan})` }),
+              body: pick(ul, {
+                es: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abrí tu ficha médica.`,
+                pt: `🩺 ${r.medication} · 🕒 ${dtLocal}. Abra sua ficha médica.`,
+                en: `🩺 ${r.medication} · 🕒 ${dtLocal}. Open your medical record.`,
+              }),
               opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true },
             })
           ) {
@@ -1523,8 +1685,12 @@ export class MedicationReminderService {
         else if (lead2 && !sentTags.has('LEAD2') && secondDue) {
           const msg2 = gn
             ? `📅 *Momandu'a: turno*\n\n*${r.medication}*\n🕒 ${dtLocal}`
-            : `📅 *Tu turno está por empezar*\n\n🩺 *${r.medication}*\n🕒 ${fmtApptDay(new Date(r.whenAt))}\n\n_Faltan ${faltan}. No faltes._`;
-          if (await deliver(r.user.id, target, msg2, { title: '📅 Tu turno médico', body: msg2, opts: { tag: `reminder-${r.id}-2`, url: '/dashboard', requireInteraction: true } })) {
+            : pick(ul, {
+                es: `📅 *Tu turno está por empezar*\n\n🩺 *${r.medication}*\n🕒 ${fmtApptDayL(new Date(r.whenAt), ul)}\n\n_Faltan ${faltan}. No faltes._`,
+                pt: `📅 *Sua consulta está para começar*\n\n🩺 *${r.medication}*\n🕒 ${fmtApptDayL(new Date(r.whenAt), ul)}\n\n_Faltam ${faltan}. Não falte._`,
+                en: `📅 *Your appointment is about to start*\n\n🩺 *${r.medication}*\n🕒 ${fmtApptDayL(new Date(r.whenAt), ul)}\n\n_${faltan} left. Don't miss it._`,
+              });
+          if (await deliver(r.user.id, target, msg2, { title: pick(ul, { es: '📅 Tu turno médico', pt: '📅 Sua consulta médica', en: '📅 Your medical appointment' }), body: msg2, opts: { tag: `reminder-${r.id}-2`, url: '/dashboard', requireInteraction: true } })) {
             await markSent('LEAD', 'LEAD2');
             sent++;
           }
@@ -1551,8 +1717,12 @@ export class MedicationReminderService {
           if (untilPre <= 30_000 && untilPre > -180_000 && nd - nowMs > 60_000) {
             const msg = gn
               ? `⏰ *Momandu'a: ${leadLabel(lead)} rupi*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${fmtHHMM(new Date(nd))}.`
-              : `⏰ *En ${leadLabel(lead)} toca tu medicación*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} a las ${fmtHHMM(new Date(nd))}.`;
-            if (await deliver(r.user.id, target, msg, { title: '⏰ Se acerca tu medicación', body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard' } })) {
+              : pick(ul, {
+                  es: `⏰ *En ${leadLabel(lead)} toca tu medicación*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} a las ${fmtHHMM(new Date(nd))}.`,
+                  pt: `⏰ *Em ${leadLabelL(lead, ul)} é hora da sua medicação*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} às ${fmtHHMM(new Date(nd))}.`,
+                  en: `⏰ *Your medication is due in ${leadLabelL(lead, ul)}*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} at ${fmtHHMM(new Date(nd))}.`,
+                });
+            if (await deliver(r.user.id, target, msg, { title: pick(ul, { es: '⏰ Se acerca tu medicación', pt: '⏰ Sua medicação está chegando', en: '⏰ Your medication is coming up' }), body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard' } })) {
               await prisma.medicationReminder.update({ where: { id: r.id }, data: { lastSentAt: new Date(), lastSentSlot: preTag } });
               sent++;
             }
@@ -1565,8 +1735,12 @@ export class MedicationReminderService {
           if (nowMs - nd <= 30 * 60_000) {
             const msg = gn
               ? `⏰ *Momandu'a pohã*\n\nHi'ára reipuru hag̃ua *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_Ehai *YA TOMÉ* rejapo rire._`
-              : `⏰ *Recordatorio de medicación*\n\nEs hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_Cuando la tomes escribí *YA TOMÉ* y recalculo la próxima._`;
-            if (await deliver(r.user.id, target, msg, { title: '⏰ Hora de tu medicación', body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true } })) {
+              : pick(ul, {
+                  es: `⏰ *Recordatorio de medicación*\n\nEs hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_Cuando la tomes escribí *YA TOMÉ* y recalculo la próxima._`,
+                  pt: `⏰ *Lembrete de medicação*\n\nÉ hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_Quando tomar, escreva *JÁ TOMEI* e eu recalculo a próxima._`,
+                  en: `⏰ *Medication reminder*\n\nIt's time to take *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_When you take it, type *I TOOK IT* and I'll recalculate the next one._`,
+                });
+            if (await deliver(r.user.id, target, msg, { title: pick(ul, { es: '⏰ Hora de tu medicación', pt: '⏰ Hora da sua medicação', en: '⏰ Time for your medication' }), body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true } })) {
               const next = this.computeNextDose(new Date(nd), r.intervalHours, new Date());
               await prisma.medicationReminder.update({
                 where: { id: r.id },
@@ -1624,8 +1798,12 @@ export class MedicationReminderService {
         if (toLead > 0 && toLead <= lead && toLead >= lead - 3 && !dayTags.has(preTag) && !dayTags.has(mainTag)) {
           const preMsg = gn
             ? `⏰ *Momandu'a: ${leadLabel(lead)} rupi*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} — ${slot}.`
-            : `⏰ *En ${leadLabel(toLead)} toca tu medicación*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} a las ${slot}.\n\n_Preparala con tiempo._`;
-          if (await deliver(r.user.id, target, preMsg, { title: '⏰ Se acerca tu medicación', body: preMsg, opts: { tag: `reminder-${r.id}`, url: '/dashboard' } })) {
+            : pick(ul, {
+                es: `⏰ *En ${leadLabel(toLead)} toca tu medicación*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} a las ${slot}.\n\n_Preparala con tiempo._`,
+                pt: `⏰ *Em ${leadLabelL(toLead, ul)} é hora da sua medicação*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} às ${slot}.\n\n_Prepare com antecedência._`,
+                en: `⏰ *Your medication is due in ${leadLabelL(toLead, ul)}*\n\n*${r.medication}*${r.dose ? ` (${r.dose})` : ''} at ${slot}.\n\n_Get it ready ahead of time._`,
+              });
+          if (await deliver(r.user.id, target, preMsg, { title: pick(ul, { es: '⏰ Se acerca tu medicación', pt: '⏰ Sua medicação está chegando', en: '⏰ Your medication is coming up' }), body: preMsg, opts: { tag: `reminder-${r.id}`, url: '/dashboard' } })) {
             await markDay(preTag);
             sent++;
           }
@@ -1638,8 +1816,12 @@ export class MedicationReminderService {
 
         const msg = gn
           ? `⏰ *Momandu'a pohã*\n\nHi'ára reipuru hag̃ua *${r.medication}*${r.dose ? ` (${r.dose})` : ''}.\n\n_Ehai *MENU* rehecha hag̃ua opciones._`
-          : `⏰ *Recordatorio de medicación*\n\nEs hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}${diff > 2 ? ` (era a las ${slot})` : ''}.\n\n_Cuidá tu salud. Escribí *MENU* para ver tus opciones._`;
-        if (await deliver(r.user.id, target, msg, { title: '⏰ Hora de tu medicación', body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true } })) {
+          : pick(ul, {
+              es: `⏰ *Recordatorio de medicación*\n\nEs hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}${diff > 2 ? ` (era a las ${slot})` : ''}.\n\n_Cuidá tu salud. Escribí *MENU* para ver tus opciones._`,
+              pt: `⏰ *Lembrete de medicação*\n\nÉ hora de tomar *${r.medication}*${r.dose ? ` (${r.dose})` : ''}${diff > 2 ? ` (era às ${slot})` : ''}.\n\n_Cuide da sua saúde. Escreva *MENU* para ver suas opções._`,
+              en: `⏰ *Medication reminder*\n\nIt's time to take *${r.medication}*${r.dose ? ` (${r.dose})` : ''}${diff > 2 ? ` (it was due at ${slot})` : ''}.\n\n_Take care of your health. Type *MENU* to see your options._`,
+            });
+        if (await deliver(r.user.id, target, msg, { title: pick(ul, { es: '⏰ Hora de tu medicación', pt: '⏰ Hora da sua medicação', en: '⏰ Time for your medication' }), body: msg, opts: { tag: `reminder-${r.id}`, url: '/dashboard', requireInteraction: true } })) {
           await markDay(mainTag);
           sent++;
         }

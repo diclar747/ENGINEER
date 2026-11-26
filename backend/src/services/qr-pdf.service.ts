@@ -3,6 +3,7 @@ import PDFDocument from 'pdfkit';
 import path from 'path';
 import fs from 'fs';
 import { config } from '../config';
+import { pick, currentLang } from '../config/i18n';
 import { StorageService } from '../storage/storage.service';
 
 export interface StickerOptions {
@@ -13,6 +14,8 @@ export interface StickerOptions {
   organizationLogoPath?: string;
   /** URL guardada en Organization.logoUrl (…/uploads/logos/xxx.png). Se resuelve a un path local. */
   organizationLogoUrl?: string;
+  /** Idioma del titular (ES/GN/PT/EN). Sin dato: el del mensaje en curso, o español. */
+  lang?: string | null;
 }
 
 /** Devuelve un path de archivo local legible para un logoUrl/path de co-branding, o null. */
@@ -56,6 +59,8 @@ export class QrPdfService {
   public static async generateStickerPdf(options: StickerOptions): Promise<{ pdfBuffer: Buffer; fileUrl: string; filename: string }> {
     const emergencyUrl = `${config.publicEmergencyBaseUrl}/${options.emergencyToken}`;
     const qrBuffer = await this.generateQrPng(options.emergencyToken);
+    const lg = options.lang ?? currentLang();
+    const P = (es: string, pt: string, en: string) => pick(lg, { es, pt, en });
 
     return new Promise((resolve, reject) => {
       try {
@@ -87,18 +92,18 @@ export class QrPdfService {
         doc.fillColor('#ffffff').fontSize(16).font('Helvetica-Bold')
            .text('DOORWAY CORTEX BIO-PASS', 45, 42);
         doc.fontSize(9).font('Helvetica')
-           .text('KIT FÍSICO DE EMERGENCIA & STICKERS ADHESIVOS (3x3 CM)', 45, 60);
+           .text(P('KIT FÍSICO DE EMERGENCIA & STICKERS ADHESIVOS (3x3 CM)', 'KIT FÍSICO DE EMERGÊNCIA & ADESIVOS (3x3 CM)', 'PHYSICAL EMERGENCY KIT & ADHESIVE STICKERS (3x3 CM)'), 45, 60);
 
         // Subtitle / User info
         doc.fillColor('#1e293b').fontSize(11).font('Helvetica-Bold')
-           .text(`Titular: ${options.userName.toUpperCase()}`, 30, 90);
+           .text(`${P('Titular', 'Titular', 'Holder')}: ${options.userName.toUpperCase()}`, 30, 90);
         doc.fontSize(10).font('Helvetica')
-           .text(`Grupo Sanguíneo: ${options.bloodType || 'Registrado'}   |   Token: ${options.emergencyToken.slice(0, 8)}...`, 30, 105);
+           .text(`${P('Grupo Sanguíneo', 'Tipo Sanguíneo', 'Blood Type')}: ${options.bloodType || P('Registrado', 'Registrado', 'Registered')}   |   Token: ${options.emergencyToken.slice(0, 8)}...`, 30, 105);
 
         // Co-branding: nombre + LOGO de la entidad (club/empresa) junto al encabezado.
         if (options.organizationName) {
           doc.fillColor('#e11d48').fontSize(9).font('Helvetica-Bold')
-             .text(`Entidad Asociada: ${options.organizationName.toUpperCase()}`, 360, 88, { align: 'right', width: 205 });
+             .text(`${P('Entidad Asociada', 'Entidade Associada', 'Partner Organization')}: ${options.organizationName.toUpperCase()}`, 360, 88, { align: 'right', width: 205 });
         }
         const logoPath = resolveLogoPath(options);
         if (logoPath) {
@@ -140,7 +145,7 @@ export class QrPdfService {
           // Header band inside sticker
           doc.rect(x, y, stickerSize, 14).fill('#e11d48');
           doc.fillColor('#ffffff').fontSize(6).font('Helvetica-Bold')
-             .text('EMERGENCIA BIO-PASS', x, y + 4, { width: stickerSize, align: 'center' });
+             .text(P('EMERGENCIA BIO-PASS', 'EMERGÊNCIA BIO-PASS', 'BIO-PASS EMERGENCY'), x, y + 4, { width: stickerSize, align: 'center' });
 
           // QR Image inside sticker
           doc.image(qrBuffer, x + (stickerSize - 54) / 2, y + 16, { width: 54, height: 54 });
@@ -148,11 +153,11 @@ export class QrPdfService {
           // Footer inside sticker (RH + Logo note)
           doc.rect(x, y + stickerSize - 13, stickerSize, 13).fill('#0f172a');
           doc.fillColor('#ffffff').fontSize(5.5).font('Helvetica-Bold')
-             .text(`RH: ${options.bloodType || 'VER FICHA'}  |  SCAN ME`, x, y + stickerSize - 10, { width: stickerSize, align: 'center' });
+             .text(`RH: ${options.bloodType || P('VER FICHA', 'VER FICHA', 'SEE RECORD')}  |  SCAN ME`, x, y + stickerSize - 10, { width: stickerSize, align: 'center' });
 
           // Label
           doc.fillColor('#64748b').fontSize(7).font('Helvetica')
-             .text(`Sticker #${i + 1} (3x3 cm + sangrado)`, x, y + stickerSize + bleed + 4, { width: stickerSize, align: 'center' });
+             .text(`Sticker #${i + 1} (3x3 cm + ${P('sangrado', 'sangria', 'bleed')})`, x, y + stickerSize + bleed + 4, { width: stickerSize, align: 'center' });
         }
 
         // Instructions & Recommendations Box
@@ -160,18 +165,30 @@ export class QrPdfService {
         doc.rect(30, boxY, 535, 300).fillAndStroke('#f8fafc', '#e2e8f0');
 
         doc.fillColor('#0f172a').fontSize(12).font('Helvetica-Bold')
-           .text('RECOMENDACIONES DE USO E IMPRESIÓN (KIT FÍSICO)', 45, boxY + 15);
+           .text(P('RECOMENDACIONES DE USO E IMPRESIÓN (KIT FÍSICO)', 'RECOMENDAÇÕES DE USO E IMPRESSÃO (KIT FÍSICO)', 'USE AND PRINTING RECOMMENDATIONS (PHYSICAL KIT)'), 45, boxY + 15);
 
         doc.fillColor('#334155').fontSize(9).font('Helvetica');
         
         const bulletPoints = [
-          '📌 Formato de Impresión: Imprimir en papel Contact (vinilo adhesivo laminado) resistente al agua, rayos UV y a la abrasión.',
-          '📌 Tamaño Final: 3x3 cm. La hoja incluye marcas de corte (crop marks) y sangrado de 3mm para guillotina o troquel.',
-          '📱 Ubicación #1 (Celular): Coloca este sticker en la parte trasera de tu celular o funda para acceso inmediato.',
-          '👷 Ubicación #2 (Casco): En tu casco de seguridad industrial o deportivo para brigadistas y primeros auxilios.',
-          '💼 Ubicación #3 (Billetera): Pégalo en tu carnet corporativo o dentro de tu billetera junto a tu Cédula de Identidad.',
-          '🔒 Seguridad: El QR no expone datos sensibles privados. Solo muestra información crítica de rescate y activa llamadas a tu contacto.',
-          '🌐 URL Pública de Emergencia:',
+          P('📌 Formato de Impresión: Imprimir en papel Contact (vinilo adhesivo laminado) resistente al agua, rayos UV y a la abrasión.',
+            '📌 Formato de Impressão: Imprimir em papel Contact (vinil adesivo laminado) resistente à água, raios UV e abrasão.',
+            '📌 Print Format: Print on Contact paper (laminated adhesive vinyl) resistant to water, UV rays and abrasion.'),
+          P('📌 Tamaño Final: 3x3 cm. La hoja incluye marcas de corte (crop marks) y sangrado de 3mm para guillotina o troquel.',
+            '📌 Tamanho Final: 3x3 cm. A folha inclui marcas de corte (crop marks) e sangria de 3mm para guilhotina ou corte e vinco.',
+            '📌 Final Size: 3x3 cm. The sheet includes crop marks and a 3mm bleed for guillotine or die cutting.'),
+          P('📱 Ubicación #1 (Celular): Coloca este sticker en la parte trasera de tu celular o funda para acceso inmediato.',
+            '📱 Local #1 (Celular): Cole este adesivo na parte de trás do seu celular ou capinha para acesso imediato.',
+            '📱 Spot #1 (Phone): Place this sticker on the back of your phone or case for immediate access.'),
+          P('👷 Ubicación #2 (Casco): En tu casco de seguridad industrial o deportivo para brigadistas y primeros auxilios.',
+            '👷 Local #2 (Capacete): No seu capacete de segurança industrial ou esportivo, para brigadistas e primeiros socorros.',
+            '👷 Spot #2 (Helmet): On your industrial or sports safety helmet, for responders and first aid.'),
+          P('💼 Ubicación #3 (Billetera): Pégalo en tu carnet corporativo o dentro de tu billetera junto a tu Cédula de Identidad.',
+            '💼 Local #3 (Carteira): Cole no seu crachá corporativo ou dentro da sua carteira junto ao seu documento de identidade.',
+            '💼 Spot #3 (Wallet): Stick it on your company badge or inside your wallet next to your ID card.'),
+          P('🔒 Seguridad: El QR no expone datos sensibles privados. Solo muestra información crítica de rescate y activa llamadas a tu contacto.',
+            '🔒 Segurança: O QR não expõe dados sensíveis privados. Só mostra informações críticas de resgate e aciona chamadas para o seu contato.',
+            '🔒 Security: The QR code does not expose private sensitive data. It only shows critical rescue information and triggers calls to your contact.'),
+          P('🌐 URL Pública de Emergencia:', '🌐 URL Pública de Emergência:', '🌐 Public Emergency URL:'),
         ];
 
         let currentY = boxY + 38;

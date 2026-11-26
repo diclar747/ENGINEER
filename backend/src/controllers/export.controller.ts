@@ -27,7 +27,7 @@ export class ExportController {
       // Email the download link (best-effort)
       const u = await prisma.user.findUnique({
         where: { id: req.user.userId },
-        select: { email: true, fullName: true },
+        select: { email: true, fullName: true, language: true },
       });
       let emailed = false;
       if (u?.email) {
@@ -35,6 +35,7 @@ export class ExportController {
           fullName: u.fullName || '',
           downloadUrl: result.downloadUrl,
           expiresAt: new Date(result.expiresAt),
+          lang: u.language,
         }).catch(() => ({ status: 'FAILED' as const }));
         emailed = r.status === 'SENT';
       }

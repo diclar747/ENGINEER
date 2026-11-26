@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { prisma } from '../database/prisma';
 import { config } from '../config';
+import { pick } from '../config/i18n';
 
 export interface PushPayload {
   title: string;
@@ -120,11 +121,17 @@ export class PushService {
   /** Emergency-scan alert — high urgency, requires interaction so it stays on screen. */
   static async sendEmergencyAlert(
     userId: string,
-    meta: { city: string; country: string; ip: string; time: string }
+    meta: { city: string; country: string; ip: string; time: string },
+    lang?: string | null
   ): Promise<void> {
+    const where = `${meta.time} · ${meta.city}, ${meta.country} (IP ${meta.ip}).`;
     await this.sendToUser(userId, {
-      title: '⚠️ Tu QR Bio-Pass fue escaneado',
-      body: `${meta.time} · ${meta.city}, ${meta.country} (IP ${meta.ip}). Si no fuiste tú, contactá a soporte.`,
+      title: pick(lang, { es: '⚠️ Tu QR Bio-Pass fue escaneado', pt: '⚠️ Seu QR Bio-Pass foi escaneado', en: '⚠️ Your Bio-Pass QR was scanned' }),
+      body: pick(lang, {
+        es: `${where} Si no fuiste tú, contactá a soporte.`,
+        pt: `${where} Se não foi você, entre em contato com o suporte.`,
+        en: `${where} If this wasn't you, contact support.`,
+      }),
       tag: 'biopass-scan',
       url: '/audit-logs',
       requireInteraction: true,

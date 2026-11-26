@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../database/prisma';
 import { config } from '../config';
+import { pick } from '../config/i18n';
 import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
 import { OtpPurpose } from '@prisma/client';
@@ -43,11 +44,26 @@ export class OtpService {
       data: { phoneNumber: cleanPhone, codeHash, purpose, expiresAt },
     });
 
-    const text =
-      `🔐 *Doorway Cortex Bio-Pass*\n\n` +
-      `Tu código de verificación es:\n\n*${code}*\n\n` +
-      `Vence en ${config.otp.ttlMinutes} minutos. No lo compartas con nadie.\n` +
-      `_Si no solicitaste este código, ignora este mensaje._`;
+    // Idioma del titular (si ya existe la cuenta); si no, español.
+    const owner = await Promise.resolve()
+      .then(() => prisma.user.findUnique({ where: { phoneNumber: cleanPhone }, select: { language: true } }))
+      .catch(() => null);
+    const ol = owner?.language;
+    const ttl = config.otp.ttlMinutes;
+    const text = `🔐 *Doorway Cortex Bio-Pass*\n\n` + pick(ol, {
+      es:
+        `Tu código de verificación es:\n\n*${code}*\n\n` +
+        `Vence en ${ttl} minutos. No lo compartas con nadie.\n` +
+        `_Si no solicitaste este código, ignora este mensaje._`,
+      pt:
+        `Seu código de verificação é:\n\n*${code}*\n\n` +
+        `Expira em ${ttl} minutos. Não compartilhe com ninguém.\n` +
+        `_Se você não solicitou este código, ignore esta mensagem._`,
+      en:
+        `Your verification code is:\n\n*${code}*\n\n` +
+        `It expires in ${ttl} minutes. Don't share it with anyone.\n` +
+        `_If you didn't request this code, ignore this message._`,
+    });
 
     // Si el titular tiene un `whatsappJid` guardado (típico de cuentas @lid: el
     // número real no es dialable), se manda ahí para que le llegue seguro.
@@ -62,8 +78,12 @@ export class OtpService {
       if (u?.id) {
         PushService.notify(
           u.id,
-          '🔐 Código de verificación Bio-Pass',
-          `Tu código es ${code}. Vence en ${config.otp.ttlMinutes} minutos. No lo compartas con nadie.`,
+          pick(ol, { es: '🔐 Código de verificación Bio-Pass', pt: '🔐 Código de verificação Bio-Pass', en: '🔐 Bio-Pass verification code' }),
+          pick(ol, {
+            es: `Tu código es ${code}. Vence en ${ttl} minutos. No lo compartas con nadie.`,
+            pt: `Seu código é ${code}. Expira em ${ttl} minutos. Não compartilhe com ninguém.`,
+            en: `Your code is ${code}. It expires in ${ttl} minutes. Don't share it with anyone.`,
+          }),
           { tag: 'biopass-otp' }
         );
       }

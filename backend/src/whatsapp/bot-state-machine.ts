@@ -45,6 +45,7 @@ import { IntentRouter, nowInParaguay, refineInterpretation, nameMatches } from '
 import { whatsappBot } from './baileys.client';
 import { config } from '../config';
 import { termsUrl as termsUrlFor } from '../legal/terms';
+import { T, runWithLang, setCurrentLang, currentLang, localeFor } from '../config/i18n';
 import bcrypt from 'bcryptjs';
 
 export interface InboundMessage {
@@ -177,14 +178,29 @@ function wantsHowToReserve(c: string): boolean {
   );
 }
 
-const COMO_RESERVAR_TEXT =
+const comoReservarText = (): string => T(
   `🩺 *Reservar un turno con un doctor es muy fácil:*\n\n` +
   `1️⃣ Decime la *especialidad* (ej: _"necesito un cardiólogo"_) o escribí *DOCTOR* para ver la lista.\n` +
   `2️⃣ Elegís el *doctor* y el *día*.\n` +
   `3️⃣ Te muestro los *horarios libres* y elegís la hora.\n` +
   `4️⃣ *Confirmás* ✅. Si el doctor cobra, te paso el *link de pago* (tarjeta o QR por Bancard).\n\n` +
   `🔔 Después te recuerdo antes de la cita, y el doctor también queda avisado.\n\n` +
-  `_¿Querés reservar ahora? Escribí *DOCTOR* o la especialidad que buscás._`;
+  `_¿Querés reservar ahora? Escribí *DOCTOR* o la especialidad que buscás._`,
+  `🩺 *Marcar uma consulta com um médico é muito fácil:*\n\n` +
+  `1️⃣ Me diga a *especialidade* (ex: _"preciso de um cardiologista"_) ou escreva *DOCTOR* para ver a lista.\n` +
+  `2️⃣ Você escolhe o *médico* e o *dia*.\n` +
+  `3️⃣ Eu mostro os *horários livres* e você escolhe a hora.\n` +
+  `4️⃣ Você *confirma* ✅. Se o médico cobrar, eu envio o *link de pagamento* (cartão ou QR pela Bancard).\n\n` +
+  `🔔 Depois eu te lembro antes da consulta, e o médico também fica avisado.\n\n` +
+  `_Quer marcar agora? Escreva *DOCTOR* ou a especialidade que procura._`,
+  `🩺 *Booking an appointment with a doctor is easy:*\n\n` +
+  `1️⃣ Tell me the *specialty* (e.g. _"I need a cardiologist"_) or type *DOCTOR* to see the list.\n` +
+  `2️⃣ Choose the *doctor* and the *day*.\n` +
+  `3️⃣ I'll show you the *available times* and you pick one.\n` +
+  `4️⃣ *Confirm* ✅. If the doctor charges a fee, I'll send you the *payment link* (card or QR via Bancard).\n\n` +
+  `🔔 Then I'll remind you before the appointment, and the doctor is notified too.\n\n` +
+  `_Want to book now? Type *DOCTOR* or the specialty you're looking for._`
+);
 
 /** Texto del catálogo de doctores: lista de especialidades, o lista de doctores. null si no hay. */
 async function doctorCatalogText(mode: 'specialties' | 'doctors'): Promise<string | null> {
@@ -192,21 +208,37 @@ async function doctorCatalogText(mode: 'specialties' | 'doctors'): Promise<strin
   if (!docs.length) return null;
   const specs = Array.from(new Set(docs.flatMap((d) => DoctorService.parseSpecialties(d.specialties)))).sort((a, b) => a.localeCompare(b, 'es'));
   if (mode === 'specialties') {
-    return (
+    return T((
       `🩺 *Especialidades disponibles (${specs.length}):*\n\n` +
       specs.map((s) => `• ${s}`).join('\n') +
       `\n\n_Para reservar, decime la especialidad — ej: *"necesito un cardiólogo"* — o escribí *DOCTOR*._`
-    );
+    ), (
+      `🩺 *Especialidades disponíveis (${specs.length}):*\n\n` +
+      specs.map((s) => `• ${s}`).join('\n') +
+      `\n\n_Para agendar, me diga a especialidade — ex: *"preciso de um cardiologista"* — ou escreva *DOCTOR*._`
+    ), (
+      `🩺 *Available specialties (${specs.length}):*\n\n` +
+      specs.map((s) => `• ${s}`).join('\n') +
+      `\n\n_To book, tell me the specialty — e.g. *"I need a cardiologist"* — or type *DOCTOR*._`
+    ));
   }
   const list = docs
     .slice(0, 25)
     .map((d, i) => `*${i + 1}.* 🩺 *${d.fullName}* — ${DoctorService.parseSpecialties(d.specialties).join(', ') || '—'} · ${DoctorService.formatMoney(d.consultationCost, d.currency)}`)
     .join('\n');
-  return (
+  return T((
     `🩺 *Nuestros doctores (${docs.length}):*\n\n` +
     list +
     `\n\n_Para reservar con alguno, escribí *DOCTOR* o la especialidad (ej: "quiero un cardiólogo")._`
-  );
+  ), (
+    `🩺 *Nossos médicos (${docs.length}):*\n\n` +
+    list +
+    `\n\n_Para agendar com algum deles, escreva *DOCTOR* ou a especialidade (ex: "quero um cardiologista")._`
+  ), (
+    `🩺 *Our doctors (${docs.length}):*\n\n` +
+    list +
+    `\n\n_To book with one of them, type *DOCTOR* or the specialty (e.g. "I want a cardiologist")._`
+  ));
 }
 
 /** Traduce por código de idioma explícito (ES/GN/PT/EN). PT/EN caen a ES si faltan. */
@@ -392,53 +424,53 @@ const MID_FLOW_STATES = new Set([
   'ACTIVE_CHURN_REASON', 'ACTIVE_CHURN_OFFER', 'ACTIVE_CHURN_FINAL', 'ACTIVE_CHURN_CONFIRM_DELETE',
 ]);
 
-const PENDING_STEP_LABEL: Record<string, { es: string; pt: string }> = {
-  STEP1B_TERMS: { es: 'Aceptar los Términos y Condiciones', pt: 'Aceitar os Termos e Condições' },
-  STEP1C_LINK_NUM: { es: 'Confirmar tu número de WhatsApp', pt: 'Confirmar seu número de WhatsApp' },
-  STEP2_DOCUMENT: { es: 'Subir la foto de tu cédula', pt: 'Enviar a foto do seu documento' },
-  STEP2_CONFIRM_CI: { es: 'Confirmar los datos de tu cédula', pt: 'Confirmar os dados do seu documento' },
-  STEP3_CONTACT: { es: 'Cargar tu contacto de emergencia', pt: 'Cadastrar seu contato de emergência' },
-  STEP4_ADDRESS: { es: 'Escribir tu dirección', pt: 'Informar seu endereço' },
-  STEP5_EMAIL: { es: 'Escribir tu email', pt: 'Informar seu email' },
-  STEP6_CONDITIONS: { es: 'Elegir tus condiciones médicas y alergias', pt: 'Escolher suas condições médicas e alergias' },
-  STEP6_OTHER_TEXT: { es: 'Contarme tus condiciones o alergias', pt: 'Contar suas condições ou alergias' },
-  STEP6B_BLOOD: { es: 'Elegir tu grupo sanguíneo', pt: 'Escolher seu tipo sanguíneo' },
-  STEP7_PIN: { es: 'Elegir tu PIN de seguridad de 4 dígitos', pt: 'Escolher seu PIN de segurança de 4 dígitos' },
-  STEP7B_RECOVERY: { es: 'Confirmar tu Clave de Recuperación', pt: 'Confirmar sua Chave de Recuperação' },
-  STEP8_PAYMENT: { es: 'Elegir tu plan de pago', pt: 'Escolher seu plano de pagamento' },
-  ACTIVE_UPLOAD_MED: { es: 'Subir la foto o PDF de tu medicamento', pt: 'Enviar a foto ou PDF do seu medicamento' },
-  ACTIVE_UPLOAD_RX: { es: 'Subir la foto de tu receta', pt: 'Enviar a foto da sua receita' },
-  ACTIVE_UPLOAD_STUDY: { es: 'Subir tu estudio o análisis', pt: 'Enviar seu exame ou análise' },
-  ACTIVE_RX_CONFIRM: { es: 'Confirmar los medicamentos leídos de tu receta', pt: 'Confirmar os medicamentos lidos da receita' },
-  ACTIVE_ASK_CATEGORY: { es: 'Decirme qué tipo de documento mandaste', pt: 'Dizer que tipo de documento você enviou' },
-  ACTIVE_EDIT_DELDOC: { es: 'Elegir qué estudio o receta borrar', pt: 'Escolher qual exame ou receita apagar' },
-  ACTIVE_EDIT_DELMED: { es: 'Elegir qué medicamento quitar', pt: 'Escolher qual medicamento remover' },
-  ACTIVE_LINK_PHONE: { es: 'Confirmar tu número real de WhatsApp', pt: 'Confirmar seu número real de WhatsApp' },
-  ACTIVE_FREE_UPDATE: { es: 'Contarme qué querés actualizar de tu ficha', pt: 'Dizer o que você quer atualizar no seu perfil' },
-  ACTIVE_DOWNLOAD_MENU: { es: 'Elegir qué querés descargar', pt: 'Escolher o que você quer baixar' },
-  ACTIVE_DOWNLOAD_RANGE: { es: 'Decirme de qué fechas querés la descarga', pt: 'Dizer de que datas você quer o download' },
-  ACTIVE_REMINDER: { es: 'Recordatorios de medicación', pt: 'Lembretes de medicação' },
-  ACTIVE_APPOINTMENTS: { es: 'Citas y turnos médicos', pt: 'Consultas médicas' },
-  ACTIVE_REMIND_NAME: { es: 'Decirme el nombre del medicamento o turno', pt: 'Dizer o nome do medicamento ou consulta' },
-  ACTIVE_REMIND_SCHED: { es: 'Decirme cada cuánto lo tomás', pt: 'Dizer de quanto em quanto tempo você toma' },
-  ACTIVE_REMIND_LAST: { es: 'Decirme cuándo fue la última toma', pt: 'Dizer quando foi a última dose' },
-  ACTIVE_REMIND_DOSE: { es: 'Decirme la dosis', pt: 'Dizer a dose' },
-  ACTIVE_REMIND_WHEN: { es: 'Decirme el día y hora del turno', pt: 'Dizer o dia e a hora da consulta' },
-  ACTIVE_REMIND_LEAD: { es: 'Decirme con cuánta anticipación avisar', pt: 'Dizer com quanta antecedência avisar' },
-  ACTIVE_REMIND_RANGE: { es: 'Decirme desde y hasta cuándo te aviso', pt: 'Dizer de quando até quando avisar' },
-  ACTIVE_REMIND_CONFIRM: { es: 'Confirmar el recordatorio (Sí / No)', pt: 'Confirmar o lembrete (Sim / Não)' },
-  ACTIVE_REMIND_EDIT_PICK: { es: 'Decirme qué campo querés cambiar', pt: 'Dizer qual campo você quer mudar' },
-  ACTIVE_CHURN_REASON: { es: 'Contarme por qué querés dar de baja tu Bio-Pass', pt: 'Contar por que você quer cancelar seu Bio-Pass' },
-  ACTIVE_CHURN_OFFER: { es: 'Responder si querés tus 15 días de gracia (Sí / No)', pt: 'Responder se você quer seus 15 dias de cortesia (Sim / Não)' },
-  ACTIVE_CHURN_FINAL: { es: 'Elegir entre pausar tu cuenta o borrarla definitivamente', pt: 'Escolher entre pausar sua conta ou apagá-la definitivamente' },
-  ACTIVE_CHURN_CONFIRM_DELETE: { es: 'Confirmar el borrado definitivo escribiendo CONFIRMAR', pt: 'Confirmar a exclusão definitiva escrevendo CONFIRMAR' },
+const PENDING_STEP_LABEL: Record<string, { es: string; pt: string; en: string }> = {
+  STEP1B_TERMS: { es: 'Aceptar los Términos y Condiciones', pt: 'Aceitar os Termos e Condições', en: 'Accept the Terms and Conditions' },
+  STEP1C_LINK_NUM: { es: 'Confirmar tu número de WhatsApp', pt: 'Confirmar seu número de WhatsApp', en: 'Confirm your WhatsApp number' },
+  STEP2_DOCUMENT: { es: 'Subir la foto de tu cédula', pt: 'Enviar a foto do seu documento', en: 'Upload a photo of your ID card' },
+  STEP2_CONFIRM_CI: { es: 'Confirmar los datos de tu cédula', pt: 'Confirmar os dados do seu documento', en: 'Confirm your ID card details' },
+  STEP3_CONTACT: { es: 'Cargar tu contacto de emergencia', pt: 'Cadastrar seu contato de emergência', en: 'Add your emergency contact' },
+  STEP4_ADDRESS: { es: 'Escribir tu dirección', pt: 'Informar seu endereço', en: 'Type your address' },
+  STEP5_EMAIL: { es: 'Escribir tu email', pt: 'Informar seu email', en: 'Type your email' },
+  STEP6_CONDITIONS: { es: 'Elegir tus condiciones médicas y alergias', pt: 'Escolher suas condições médicas e alergias', en: 'Choose your medical conditions and allergies' },
+  STEP6_OTHER_TEXT: { es: 'Contarme tus condiciones o alergias', pt: 'Contar suas condições ou alergias', en: 'Tell me your conditions or allergies' },
+  STEP6B_BLOOD: { es: 'Elegir tu grupo sanguíneo', pt: 'Escolher seu tipo sanguíneo', en: 'Choose your blood type' },
+  STEP7_PIN: { es: 'Elegir tu PIN de seguridad de 4 dígitos', pt: 'Escolher seu PIN de segurança de 4 dígitos', en: 'Choose your 4-digit security PIN' },
+  STEP7B_RECOVERY: { es: 'Confirmar tu Clave de Recuperación', pt: 'Confirmar sua Chave de Recuperação', en: 'Confirm your Recovery Key' },
+  STEP8_PAYMENT: { es: 'Elegir tu plan de pago', pt: 'Escolher seu plano de pagamento', en: 'Choose your payment plan' },
+  ACTIVE_UPLOAD_MED: { es: 'Subir la foto o PDF de tu medicamento', pt: 'Enviar a foto ou PDF do seu medicamento', en: 'Upload the photo or PDF of your medication' },
+  ACTIVE_UPLOAD_RX: { es: 'Subir la foto de tu receta', pt: 'Enviar a foto da sua receita', en: 'Upload the photo of your prescription' },
+  ACTIVE_UPLOAD_STUDY: { es: 'Subir tu estudio o análisis', pt: 'Enviar seu exame ou análise', en: 'Upload your test result or analysis' },
+  ACTIVE_RX_CONFIRM: { es: 'Confirmar los medicamentos leídos de tu receta', pt: 'Confirmar os medicamentos lidos da receita', en: 'Confirm the medications read from your prescription' },
+  ACTIVE_ASK_CATEGORY: { es: 'Decirme qué tipo de documento mandaste', pt: 'Dizer que tipo de documento você enviou', en: 'Tell me what kind of document you sent' },
+  ACTIVE_EDIT_DELDOC: { es: 'Elegir qué estudio o receta borrar', pt: 'Escolher qual exame ou receita apagar', en: 'Choose which test result or prescription to delete' },
+  ACTIVE_EDIT_DELMED: { es: 'Elegir qué medicamento quitar', pt: 'Escolher qual medicamento remover', en: 'Choose which medication to remove' },
+  ACTIVE_LINK_PHONE: { es: 'Confirmar tu número real de WhatsApp', pt: 'Confirmar seu número real de WhatsApp', en: 'Confirm your real WhatsApp number' },
+  ACTIVE_FREE_UPDATE: { es: 'Contarme qué querés actualizar de tu ficha', pt: 'Dizer o que você quer atualizar no seu perfil', en: 'Tell me what you want to update in your record' },
+  ACTIVE_DOWNLOAD_MENU: { es: 'Elegir qué querés descargar', pt: 'Escolher o que você quer baixar', en: 'Choose what you want to download' },
+  ACTIVE_DOWNLOAD_RANGE: { es: 'Decirme de qué fechas querés la descarga', pt: 'Dizer de que datas você quer o download', en: 'Tell me which dates you want to download' },
+  ACTIVE_REMINDER: { es: 'Recordatorios de medicación', pt: 'Lembretes de medicação', en: 'Medication reminders' },
+  ACTIVE_APPOINTMENTS: { es: 'Citas y turnos médicos', pt: 'Consultas médicas', en: 'Medical appointments' },
+  ACTIVE_REMIND_NAME: { es: 'Decirme el nombre del medicamento o turno', pt: 'Dizer o nome do medicamento ou consulta', en: 'Tell me the name of the medication or appointment' },
+  ACTIVE_REMIND_SCHED: { es: 'Decirme cada cuánto lo tomás', pt: 'Dizer de quanto em quanto tempo você toma', en: 'Tell me how often you take it' },
+  ACTIVE_REMIND_LAST: { es: 'Decirme cuándo fue la última toma', pt: 'Dizer quando foi a última dose', en: 'Tell me when you last took it' },
+  ACTIVE_REMIND_DOSE: { es: 'Decirme la dosis', pt: 'Dizer a dose', en: 'Tell me the dose' },
+  ACTIVE_REMIND_WHEN: { es: 'Decirme el día y hora del turno', pt: 'Dizer o dia e a hora da consulta', en: 'Tell me the day and time of the appointment' },
+  ACTIVE_REMIND_LEAD: { es: 'Decirme con cuánta anticipación avisar', pt: 'Dizer com quanta antecedência avisar', en: 'Tell me how far in advance to remind you' },
+  ACTIVE_REMIND_RANGE: { es: 'Decirme desde y hasta cuándo te aviso', pt: 'Dizer de quando até quando avisar', en: 'Tell me from when until when to remind you' },
+  ACTIVE_REMIND_CONFIRM: { es: 'Confirmar el recordatorio (Sí / No)', pt: 'Confirmar o lembrete (Sim / Não)', en: 'Confirm the reminder (Yes / No)' },
+  ACTIVE_REMIND_EDIT_PICK: { es: 'Decirme qué campo querés cambiar', pt: 'Dizer qual campo você quer mudar', en: 'Tell me which field you want to change' },
+  ACTIVE_CHURN_REASON: { es: 'Contarme por qué querés dar de baja tu Bio-Pass', pt: 'Contar por que você quer cancelar seu Bio-Pass', en: 'Tell me why you want to cancel your Bio-Pass' },
+  ACTIVE_CHURN_OFFER: { es: 'Responder si querés tus 15 días de gracia (Sí / No)', pt: 'Responder se você quer seus 15 dias de cortesia (Sim / Não)', en: 'Answer whether you want your 15 courtesy days (Yes / No)' },
+  ACTIVE_CHURN_FINAL: { es: 'Elegir entre pausar tu cuenta o borrarla definitivamente', pt: 'Escolher entre pausar sua conta ou apagá-la definitivamente', en: 'Choose between pausing your account or deleting it permanently' },
+  ACTIVE_CHURN_CONFIRM_DELETE: { es: 'Confirmar el borrado definitivo escribiendo CONFIRMAR', pt: 'Confirmar a exclusão definitiva escrevendo CONFIRMAR', en: 'Confirm the permanent deletion by typing CONFIRMAR' },
 };
 
 /** Descripción corta de "en qué pregunta había quedado" para el mensaje de timeout. */
 function pendingStepLabel(state: string, lang: 'es' | 'gn' | 'pt' | 'en'): string {
   const entry = PENDING_STEP_LABEL[state];
-  if (!entry) return lang === 'pt' ? 'Completar o passo em que você estava' : 'Completar el paso donde estabas';
-  return lang === 'pt' ? entry.pt : entry.es;
+  if (!entry) return lang === 'pt' ? 'Completar o passo em que você estava' : lang === 'en' ? 'Finish the step you were on' : 'Completar el paso donde estabas';
+  return lang === 'pt' ? entry.pt : lang === 'en' ? entry.en : entry.es;
 }
 
 /**
@@ -568,11 +600,67 @@ async function checkOtp(key: string, code: string): Promise<boolean> {
   return ok;
 }
 
+
+/**
+ * Comandos escritos en portugués o inglés → la palabra que entiende el motor.
+ * Solo mensajes cortos que son EXACTAMENTE un comando (no toca frases libres).
+ */
+function commandAlias(body: string): string {
+  const raw = body.trim();
+  if (!raw || raw.length > 40) return body;
+  const t = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.!¡?¿]+$/g, '').trim();
+  const exact: Record<string, string> = {
+    pronto: 'listo', done: 'listo', finished: 'listo', ready: 'listo',
+    sair: 'salir', exit: 'salir', quit: 'salir',
+    cancel: 'cancelar',
+    renew: 'renovar',
+    pay: 'pagar',
+    notificacoes: 'notificaciones', notifications: 'notificaciones',
+    home: 'inicio',
+    tudo: 'todo', everything: 'todo',
+    all: 'todos',
+    view: 'ver', see: 'ver', show: 'ver',
+    sempre: 'siempre', always: 'siempre', forever: 'siempre',
+    'ja tomei': 'ya tomé', tomei: 'ya tomé', 'i took it': 'ya tomé', 'took it': 'ya tomé', 'i took': 'ya tomé', 'i took my medication': 'ya tomé',
+    'foi um erro': 'fue un error', 'foi engano': 'fue un error', 'sem querer': 'fue un error',
+    'it was a mistake': 'fue un error', 'by mistake': 'fue un error', mistake: 'fue un error',
+    nenhuma: 'ninguna', nenhum: 'ninguno', none: 'ninguna',
+    sim: 'si', 'i accept': 'acepto', aceito: 'acepto',
+  };
+  if (exact[t]) return exact[t];
+  // "<verbo> N" y "<verbo> todos"
+  const m = t.match(/^([a-z]+)\s+(\d{1,2}|todos|todas|tudo|all)$/);
+  if (m) {
+    const verbs: Record<string, string> = {
+      apagar: 'borrar', excluir: 'borrar', remover: 'borrar', delete: 'borrar', remove: 'borrar',
+      pause: 'pausar', stop: 'parar',
+      ativar: 'activar', reativar: 'activar', activate: 'activar', resume: 'activar', reactivate: 'activar', enable: 'activar',
+      edit: 'editar', alterar: 'editar', change: 'editar',
+    };
+    const v = verbs[m[1]] || m[1];
+    const n = /^\d/.test(m[2]) ? m[2] : 'todos';
+    if (verbs[m[1]] || n !== m[2]) return `${v} ${n}`;
+  }
+  return body;
+}
+
 export class BotStateMachine {
   /**
    * Main dispatch entry point for WhatsApp conversational engine
    */
-  public static async handleMessage(msg: InboundMessage): Promise<BotResponse> {
+  /**
+   * Punto de entrada. Cada mensaje se atiende con su propio "idioma en curso"
+   * (ver config/i18n: los textos con T(es, pt, en) salen en el idioma del
+   * usuario) y los comandos escritos en portugués o inglés se traducen a los que
+   * entiende el motor ("DONE" → "listo", "stop 1" → "parar 1", …).
+   */
+  public static handleMessage(msg: InboundMessage): Promise<BotResponse> {
+    const body = commandAlias(msg.body || '');
+    const m = body === msg.body ? msg : { ...msg, body };
+    return runWithLang(() => BotStateMachine.handleMessageInner(m));
+  }
+
+  private static async handleMessageInner(msg: InboundMessage): Promise<BotResponse> {
     const rawPhone = msg.from.replace(/[^0-9]/g, '');
     const cleanText = (msg.body || '').trim();
 
@@ -592,6 +680,7 @@ export class BotStateMachine {
         subscriptions: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
+    setCurrentLang(user?.language);
 
     // Confirmación de un pago por alias desde el WhatsApp de cobranzas: "OK BIO-…".
     // Solo por WhatsApp real (el asistente web no verifica de quién es el número)
@@ -640,18 +729,28 @@ export class BotStateMachine {
       if (invitedBy0) {
         return {
           replyText:
-            `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
+            T(`👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
             `🎁 Venís invitado por *${invitedBy0}*. ¡Qué bueno!\n\n` +
             `${await PaymentService.priceText('es')}\n\n` +
-            `_El registro dura menos de 3 minutos. Elegí tu idioma para empezar:_\n${LANG_MENU0}`,
+            `_El registro dura menos de 3 minutos. Elegí tu idioma para empezar:_\n${LANG_MENU0}`, `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n\n` +
+            `🎁 Você veio convidado por *${invitedBy0}*. Que ótimo!\n\n` +
+            `${await PaymentService.priceText('pt')}\n\n` +
+            `_O cadastro leva menos de 3 minutos. Escolha seu idioma para começar:_\n${LANG_MENU0}`, `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
+            `🎁 You were invited by *${invitedBy0}*. Great!\n\n` +
+            `${await PaymentService.priceText('en')}\n\n` +
+            `_Sign-up takes less than 3 minutes. Choose your language to start:_\n${LANG_MENU0}`),
         };
       }
       if (isPriceQuestion(cleanText)) {
         return {
           replyText:
-            `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
+            T(`👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
             `${await PaymentService.priceText('es')}\n\n` +
-            `_Cuando quieras registrarte (dura menos de 3 minutos), elegí tu idioma:_\n${LANG_MENU0}`,
+            `_Cuando quieras registrarte (dura menos de 3 minutos), elegí tu idioma:_\n${LANG_MENU0}`, `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n\n` +
+            `${await PaymentService.priceText('pt')}\n\n` +
+            `_Quando quiser se cadastrar (leva menos de 3 minutos), escolha seu idioma:_\n${LANG_MENU0}`, `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
+            `${await PaymentService.priceText('en')}\n\n` +
+            `_Whenever you want to sign up (it takes less than 3 minutes), choose your language:_\n${LANG_MENU0}`),
         };
       }
       const c0 = norm(cleanText);
@@ -666,7 +765,7 @@ export class BotStateMachine {
         const m0 = catalogListMode(c0);
         if (m0) {
           const cat = await doctorCatalogText(m0);
-          if (cat) return { replyText: `${cat}\n\n_Para reservar necesitás registrarte (menos de 3 minutos). Elegí tu idioma:_\n${LANG_MENU0}` };
+          if (cat) return { replyText: T(`${cat}\n\n_Para reservar necesitás registrarte (menos de 3 minutos). Elegí tu idioma:_\n${LANG_MENU0}`, `${cat}\n\n_Para agendar, você precisa se cadastrar (menos de 3 minutos). Escolha seu idioma:_\n${LANG_MENU0}`, `${cat}\n\n_To book, you need to sign up (less than 3 minutes). Choose your language:_\n${LANG_MENU0}`) };
         }
       }
       if (!isLangChoice0 && !isSmallTalk(cleanText) && cleanText.trim().length >= 4) {
@@ -674,17 +773,23 @@ export class BotStateMachine {
         if (ai) {
           return {
             replyText:
-              `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
+              T(`👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n\n` +
               `${ai}\n\n` +
               `_Cuando quieras registrarte (dura menos de 3 minutos), elegí tu idioma:_\n` +
-              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`,
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n\n` +
+              `${ai}\n\n` +
+              `_Quando quiser se cadastrar (leva menos de 3 minutos), escolha seu idioma:_\n` +
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
+              `${ai}\n\n` +
+              `_Whenever you want to sign up (it takes less than 3 minutes), choose your language:_\n` +
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`),
           };
         }
       }
 
       return {
         replyText:
-          `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n` +
+          T(`👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n` +
           `👋 *Mba'éichapa! Terereg̃uahẽ Doorway Cortex Bio-Pass-pe* — nde pasaporte médico emergencia-pegua.\n` +
           `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n` +
           `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
@@ -694,7 +799,27 @@ export class BotStateMachine {
           `*[2]* Guaraní 🇵🇾\n` +
           `*[3]* Português 🇧🇷\n` +
           `*[4]* English 🇬🇧\n\n` +
-          `_Respondé con 1, 2, 3 o 4._`,
+          `_Respondé con 1, 2, 3 o 4._`, `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n` +
+          `👋 *Mba'éichapa! Terereg̃uahẽ Doorway Cortex Bio-Pass-pe* — nde pasaporte médico emergencia-pegua.\n` +
+          `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n` +
+          `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
+          `⏱️ El registro dura menos de 3 minutos / O cadastro leva menos de 3 minutos / Takes under 3 minutes.\n\n` +
+          `*Elegí tu idioma · Eiporavo nde ñe'ẽ · Escolha seu idioma · Choose your language:*\n` +
+          `*[1]* Español 🇪🇸 / 🇵🇾\n` +
+          `*[2]* Guaraní 🇵🇾\n` +
+          `*[3]* Português 🇧🇷\n` +
+          `*[4]* English 🇬🇧\n\n` +
+          `_Responda com 1, 2, 3 ou 4._`, `👋 *¡Hola! Bienvenido a Doorway Cortex Bio-Pass* — tu pasaporte médico de emergencia.\n` +
+          `👋 *Mba'éichapa! Terereg̃uahẽ Doorway Cortex Bio-Pass-pe* — nde pasaporte médico emergencia-pegua.\n` +
+          `👋 *Olá! Bem-vindo ao Doorway Cortex Bio-Pass* — seu passaporte médico de emergência.\n` +
+          `👋 *Hi! Welcome to Doorway Cortex Bio-Pass* — your emergency medical passport.\n\n` +
+          `⏱️ El registro dura menos de 3 minutos / O cadastro leva menos de 3 minutos / Takes under 3 minutes.\n\n` +
+          `*Elegí tu idioma · Eiporavo nde ñe'ẽ · Escolha seu idioma · Choose your language:*\n` +
+          `*[1]* Español 🇪🇸 / 🇵🇾\n` +
+          `*[2]* Guaraní 🇵🇾\n` +
+          `*[3]* Português 🇧🇷\n` +
+          `*[4]* English 🇬🇧\n\n` +
+          `_Reply with 1, 2, 3 or 4._`),
       };
     }
 
@@ -732,6 +857,7 @@ export class BotStateMachine {
     // falta la traducción de un texto puntual, cae a ES (nunca deja el mensaje vacío).
     const lang: 'es' | 'gn' | 'pt' | 'en' =
       user.language === 'GN' ? 'gn' : user.language === 'PT' ? 'pt' : user.language === 'EN' ? 'en' : 'es';
+    setCurrentLang(lang);
     const tr = (es: string, gn: string, pt?: string, en?: string) =>
       lang === 'gn' ? gn : lang === 'pt' ? pt ?? es : lang === 'en' ? en ?? es : es;
 
@@ -759,16 +885,16 @@ export class BotStateMachine {
         replyText: activeM
           ? tr(
               `✅ *Sí, ya estás registrado.*\nEl número *${ph}* tiene una cuenta *ACTIVA* en Bio-Pass.\n\nIngresá en *bio-pass.cnid.com.py* con tu número y tu PIN. Escribí *MENU* para ver las opciones.`,
-              `✅ *Heẽ, reĩma registrado.* Pe número *${ph}* oguereko cuenta *ACTIVA*.`
+              `✅ *Heẽ, reĩma registrado.* Pe número *${ph}* oguereko cuenta *ACTIVA*.`, `✅ *Sim, você já está cadastrado.*\nO número *${ph}* tem uma conta *ATIVA* no Bio-Pass.\n\nAcesse *bio-pass.cnid.com.py* com seu número e seu PIN. Digite *MENU* para ver as opções.`, `✅ *Yes, you're already registered.*\nThe number *${ph}* has an *ACTIVE* Bio-Pass account.\n\nLog in at *bio-pass.cnid.com.py* with your number and your PIN. Type *MENU* to see the options.`
             )
           : inactive
             ? tr(
                 `📋 El número *${ph}* ya está registrado, pero la cuenta está *${user.status === 'PAUSED' ? 'EN PAUSA' : 'VENCIDA/INACTIVA'}*.\nEscribí *RENOVAR* para reactivarla.`,
-                `📋 Pe número *${ph}* oĩma registrado, ha cuenta ndoikovéima.`
+                `📋 Pe número *${ph}* oĩma registrado, ha cuenta ndoikovéima.`, `📋 O número *${ph}* já está cadastrado, mas a conta está *${user.status === 'PAUSED' ? 'PAUSADA' : 'VENCIDA/INATIVA'}*.\nDigite *RENOVAR* para reativá-la.`, `📋 The number *${ph}* is already registered, but the account is *${user.status === 'PAUSED' ? 'PAUSED' : 'EXPIRED/INACTIVE'}*.\nType *RENEW* to reactivate it.`
               )
             : tr(
                 `📝 *Todavía no terminaste el registro.*\nEl número *${ph}* ya está empezado, pero falta completarlo (toma menos de 3 minutos). Seguí respondiendo acá para terminar — o escribí *2* para empezar de nuevo.`,
-                `📝 *Nerefinalizái gueteri ne registro.* Pe número *${ph}* oñepyrũma, péro ndaikatúi gueteri.`
+                `📝 *Nerefinalizái gueteri ne registro.* Pe número *${ph}* oñepyrũma, péro ndaikatúi gueteri.`, `📝 *Você ainda não terminou o cadastro.*\nO número *${ph}* já foi iniciado, mas falta completar (leva menos de 3 minutos). Continue respondendo aqui para terminar — ou digite *2* para começar de novo.`, `📝 *You haven't finished signing up yet.*\nThe number *${ph}* has already been started, but it still needs to be completed (it takes less than 3 minutes). Keep replying here to finish — or type *2* to start over.`
               ),
       };
     }
@@ -781,7 +907,7 @@ export class BotStateMachine {
       const ext = m.includes('pdf') || f.endsWith('.pdf') ? 'pdf' : m.includes('png') || f.endsWith('.png') ? 'png' : m.includes('webp') ? 'webp' : 'jpg';
       const r = await PaymentService.attachProof(user!.id, buffer, ext, mime);
       if (!r) {
-        return { replyText: tr('No encontré una orden de pago pendiente a tu nombre. Escribí *PAGAR* y te paso los datos.', 'Ndajuhúi orden de pago. Ehai *PAGAR*.') };
+        return { replyText: tr('No encontré una orden de pago pendiente a tu nombre. Escribí *PAGAR* y te paso los datos.', 'Ndajuhúi orden de pago. Ehai *PAGAR*.', 'Não encontrei nenhuma ordem de pagamento pendente no seu nome. Digite *PAGAR* e eu te passo os dados.', 'I couldn\'t find a pending payment order in your name. Type *PAY* and I\'ll send you the details.') };
       }
       return {
         replyText: tr(
@@ -807,13 +933,25 @@ export class BotStateMachine {
     if (!msg.mediaBuffer && !msg.routed && isPriceQuestion(cleanText)) {
       const isMember = user.status === 'ACTIVE' || state.startsWith('ACTIVE');
       const tail =
-        state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
+        T(state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
           ? `_Cuando quieras registrarte, elegí tu idioma:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
           : isMember
             ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
             : user.status === 'CANCELLED' || user.status === 'EXPIRED'
               ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
-              : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._");
+              : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"), state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
+          ? `_Quando quiser se cadastrar, escolha seu idioma:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
+          : isMember
+            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
+            : user.status === 'CANCELLED' || user.status === 'EXPIRED'
+              ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
+              : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"), state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
+          ? `_Whenever you want to sign up, choose your language:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
+          : isMember
+            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
+            : user.status === 'CANCELLED' || user.status === 'EXPIRED'
+              ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
+              : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"));
       return { replyText: `${await PaymentService.priceText(lang)}\n\n${tail}` };
     }
 
@@ -930,9 +1068,13 @@ export class BotStateMachine {
         if (!/^(menu|men[uú]|men[uú] principal|inicio|volver al inicio|opciones)$/.test(norm(cleanText))) {
           return {
             replyText:
-              `🔄 *Listo, volviste al menú principal.*\n\n` +
+              T(`🔄 *Listo, volviste al menú principal.*\n\n` +
               `Escribí *MENU* para ver tus opciones, o directamente lo que querés hacer ` +
-              `(ej: "subir estudio", "agregar medicación", "cambiar contacto").`,
+              `(ej: "subir estudio", "agregar medicación", "cambiar contacto").`, `🔄 *Pronto, você voltou ao menu principal.*\n\n` +
+              `Escreva *MENU* para ver suas opções, ou diretamente o que você quer fazer ` +
+              `(ex: "enviar exame", "adicionar medicação", "mudar contato").`, `🔄 *Done, you're back at the main menu.*\n\n` +
+              `Type *MENU* to see your options, or just tell me what you want to do ` +
+              `(e.g. "upload test result", "add medication", "change contact").`),
           };
         }
       } else {
@@ -979,9 +1121,9 @@ export class BotStateMachine {
         );
         EmailService.send({
           to: user.email!,
-          subject: 'Bio-Pass — Código de recuperación de PIN',
+          subject: T('Bio-Pass — Código de recuperación de PIN', 'Bio-Pass — Código de recuperação do PIN', 'Bio-Pass — PIN recovery code'),
           template: 'generic',
-          html: `<p>Tu código de recuperación de PIN es:</p><h2 style="letter-spacing:4px">${emCode}</h2><p>Vence en 10 minutos. Si no lo pediste, ignorá este correo.</p>`,
+          html: T(`<p>Tu código de recuperación de PIN es:</p><h2 style="letter-spacing:4px">${emCode}</h2><p>Vence en 10 minutos. Si no lo pediste, ignorá este correo.</p>`, `<p>Seu código de recuperação do PIN é:</p><h2 style="letter-spacing:4px">${emCode}</h2><p>Ele vence em 10 minutos. Se você não pediu, ignore este e-mail.</p>`, `<p>Your PIN recovery code is:</p><h2 style="letter-spacing:4px">${emCode}</h2><p>It expires in 10 minutes. If you didn't request it, please ignore this email.</p>`),
         }).catch((e) => console.error('[recover] email OTP failed:', e?.message));
       }
       await updateState('RECOVER_PIN_OTP', { recStartedAt: Date.now(), recHasEmail: useEmail });
@@ -1164,9 +1306,13 @@ export class BotStateMachine {
       if (invitedBy) {
         return {
           replyText:
-            `🎁 ¡Genial! Anoté que venís invitado por *${invitedBy}*.\n\n` +
+            T(`🎁 ¡Genial! Anoté que venís invitado por *${invitedBy}*.\n\n` +
             `_Para empezar tu registro (menos de 3 minutos), elegí tu idioma:_\n` +
-            `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`,
+            `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `🎁 Ótimo! Anotei que você veio convidado por *${invitedBy}*.\n\n` +
+            `_Para começar seu cadastro (menos de 3 minutos), escolha seu idioma:_\n` +
+            `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `🎁 Great! I noted that you were invited by *${invitedBy}*.\n\n` +
+            `_To start your sign-up (less than 3 minutes), choose your language:_\n` +
+            `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`),
         };
       }
       // "¿Qué es Bio-Pass?" / "deseo más información": respuesta cálida y simple (sin jerga).
@@ -1178,8 +1324,10 @@ export class BotStateMachine {
         if (ai) {
           return {
             replyText:
-              `${ai}\n\n_Cuando quieras registrarte, elegí tu idioma:_\n` +
-              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`,
+              T(`${ai}\n\n_Cuando quieras registrarte, elegí tu idioma:_\n` +
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `${ai}\n\n_Quando quiser se cadastrar, escolha seu idioma:_\n` +
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`, `${ai}\n\n_Whenever you want to sign up, choose your language:_\n` +
+              `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`),
           };
         }
       }
@@ -1191,6 +1339,7 @@ export class BotStateMachine {
         : c === '4' || c.includes('ingl') || c.includes('english') ? 'EN'
         : 'ES';
       await updateState('STEP1B_TERMS', { language: dbLang }, { language: dbLang });
+      setCurrentLang(dbLang);
 
       const termsUrl = termsUrlFor(dbLang);
       const idiomaMsg =
@@ -1383,10 +1532,16 @@ export class BotStateMachine {
         await updateState('STEP2_DOCUMENT', { extractedName, extractedCi, ciPhotoUrl, extractedDob, extractedBirthPlace, extractedSex });
         return {
           replyText:
-            `📸 *Paso 2/9 — seguimos acá.*\n` +
+            T(`📸 *Paso 2/9 — seguimos acá.*\n` +
             `Necesito una *foto de tu Cédula* (frente y dorso). De ahí saco tu nombre y número.\n\n` +
             (extractedName ? `_Ya tengo: ${extractedName}${extractedCi ? ` · ${extractedCi}` : ''}._\n` : '') +
-            `_Si preferís tipear: *Nombre y Apellido, N° de cédula*._`,
+            `_Si preferís tipear: *Nombre y Apellido, N° de cédula*._`, `📸 *Passo 2/9 — continuamos aqui.*\n` +
+            `Preciso de uma *foto do seu documento (RG/cédula)* (frente e verso). Dele tiro seu nome e número.\n\n` +
+            (extractedName ? `_Já tenho: ${extractedName}${extractedCi ? ` · ${extractedCi}` : ''}._\n` : '') +
+            `_Se preferir digitar: *Nome e Sobrenome, N° do documento*._`, `📸 *Step 2/9 — let's continue here.*\n` +
+            `I need a *photo of your ID card* (front and back). I'll get your name and number from it.\n\n` +
+            (extractedName ? `_I already have: ${extractedName}${extractedCi ? ` · ${extractedCi}` : ''}._\n` : '') +
+            `_If you prefer to type: *First and Last Name, ID card No.*._`),
         };
       } else if (cleanText) {
         // Texto tecleado o transcripto de audio ("me llamo Carlos Benítez, cédula 3.500.200").
@@ -1414,9 +1569,13 @@ export class BotStateMachine {
             await updateState('STEP2_DOCUMENT', { extractedName, extractedCi, ciPhotoUrl, extractedDob, extractedBirthPlace, extractedSex });
             return {
               replyText:
-                `📸 Para el *Paso 2* necesito una *foto de tu cédula* (frente y dorso). ` +
+                T(`📸 Para el *Paso 2* necesito una *foto de tu cédula* (frente y dorso). ` +
                 `De ahí saco tu nombre y número automáticamente.\n\n` +
-                `_Si preferís tipear: *Nombre y Apellido, Número de cédula* — ej: Carlos Benítez, 3500200_`,
+                `_Si preferís tipear: *Nombre y Apellido, Número de cédula* — ej: Carlos Benítez, 3500200_`, `📸 Para o *Passo 2* preciso de uma *foto do seu documento* (frente e verso). ` +
+                `Dele tiro seu nome e número automaticamente.\n\n` +
+                `_Se preferir digitar: *Nome e Sobrenome, Número do documento* — ex: Carlos Benítez, 3500200_`, `📸 For *Step 2* I need a *photo of your ID card* (front and back). ` +
+                `I'll get your name and number from it automatically.\n\n` +
+                `_If you prefer to type: *First and Last Name, ID card number* — e.g. Carlos Benítez, 3500200_`),
             };
           }
         }
@@ -1425,14 +1584,22 @@ export class BotStateMachine {
       // Todavía falta algo — guardá lo que haya y pedí solo lo que falta.
       if (!extractedName || !extractedCi) {
         await updateState('STEP2_DOCUMENT', { extractedName, extractedCi, ciPhotoUrl, extractedDob, extractedBirthPlace, extractedSex });
-        const falta = !extractedName && !extractedCi ? 'tu nombre y tu número de cédula' : !extractedName ? 'tu nombre completo' : 'tu número de cédula';
+        const falta = T(!extractedName && !extractedCi ? 'tu nombre y tu número de cédula' : !extractedName ? 'tu nombre completo' : 'tu número de cédula', !extractedName && !extractedCi ? 'seu nome e o número do documento' : !extractedName ? 'seu nome completo' : 'o número do documento', !extractedName && !extractedCi ? 'your name and your ID card number' : !extractedName ? 'your full name' : 'your ID card number');
         return {
           replyText:
-            `😕 No pude leer bien ${falta} de la foto.\n\n` +
+            T(`😕 No pude leer bien ${falta} de la foto.\n\n` +
             (extractedName ? `✅ Tengo: *${extractedName}*\n` : '') +
             (extractedCi ? `✅ Tengo cédula: *${extractedCi}*\n` : '') +
             `\n📸 Mandá una *foto más nítida de tu cédula* (bien iluminada, sin reflejos, que se lea todo). De ahí sacamos todos tus datos.\n` +
-            `_Si la cámara falla, podés escribir tu nombre y número de cédula._`,
+            `_Si la cámara falla, podés escribir tu nombre y número de cédula._`, `😕 Não consegui ler bem ${falta} na foto.\n\n` +
+            (extractedName ? `✅ Tenho: *${extractedName}*\n` : '') +
+            (extractedCi ? `✅ Tenho o documento: *${extractedCi}*\n` : '') +
+            `\n📸 Envie uma *foto mais nítida do seu documento* (bem iluminada, sem reflexos, dando para ler tudo). Dela tiramos todos os seus dados.\n` +
+            `_Se a câmera falhar, você pode escrever seu nome e o número do documento._`, `😕 I couldn't clearly read ${falta} from the photo.\n\n` +
+            (extractedName ? `✅ I have: *${extractedName}*\n` : '') +
+            (extractedCi ? `✅ I have ID card: *${extractedCi}*\n` : '') +
+            `\n📸 Send a *sharper photo of your ID card* (well lit, no glare, everything readable). We'll get all your details from it.\n` +
+            `_If the camera fails, you can type your name and ID card number._`),
         };
       }
 
@@ -1446,20 +1613,32 @@ export class BotStateMachine {
       });
 
       const extraLines = [
-        extractedDob && `🎂 *Fecha de nacimiento:* ${extractedDob}`,
-        extractedBirthPlace && `📍 *Lugar de nacimiento:* ${extractedBirthPlace}`,
+        extractedDob && T(`🎂 *Fecha de nacimiento:* ${extractedDob}`, `🎂 *Data de nascimento:* ${extractedDob}`, `🎂 *Date of birth:* ${extractedDob}`),
+        extractedBirthPlace && T(`📍 *Lugar de nacimiento:* ${extractedBirthPlace}`, `📍 *Local de nascimento:* ${extractedBirthPlace}`, `📍 *Place of birth:* ${extractedBirthPlace}`),
         extractedSex && `⚧ *Sexo:* ${extractedSex}`,
       ].filter(Boolean).join('\n');
 
       return {
         replyText:
-          `🔍 *Datos detectados automáticamente:*\n\n` +
+          T(`🔍 *Datos detectados automáticamente:*\n\n` +
           `👤 *Nombre:* ${extractedName}\n` +
           `🆔 *Cédula:* ${extractedCi}\n` +
           (extraLines ? `${extraLines}\n` : '') +
           `\n¿Son correctos?\n` +
           `*[1]* Sí, continuar ✅\n` +
-          `*[2]* No — mandar otra foto de la cédula 📸`,
+          `*[2]* No — mandar otra foto de la cédula 📸`, `🔍 *Dados detectados automaticamente:*\n\n` +
+          `👤 *Nome:* ${extractedName}\n` +
+          `🆔 *Documento:* ${extractedCi}\n` +
+          (extraLines ? `${extraLines}\n` : '') +
+          `\nEstão corretos?\n` +
+          `*[1]* Sim, continuar ✅\n` +
+          `*[2]* Não — enviar outra foto do documento 📸`, `🔍 *Automatically detected details:*\n\n` +
+          `👤 *Name:* ${extractedName}\n` +
+          `🆔 *ID card:* ${extractedCi}\n` +
+          (extraLines ? `${extraLines}\n` : '') +
+          `\nAre they correct?\n` +
+          `*[1]* Yes, continue ✅\n` +
+          `*[2]* No — send another photo of the ID card 📸`),
       };
     }
 
@@ -1483,17 +1662,25 @@ export class BotStateMachine {
       // "Datos detectados automáticamente" y listo.
       if (!cleanText.trim()) {
         const extra = [
-          tempData.extractedDob && `🎂 *Fecha de nacimiento:* ${tempData.extractedDob}`,
-          tempData.extractedBirthPlace && `📍 *Lugar de nacimiento:* ${tempData.extractedBirthPlace}`,
+          tempData.extractedDob && T(`🎂 *Fecha de nacimiento:* ${tempData.extractedDob}`, `🎂 *Data de nascimento:* ${tempData.extractedDob}`, `🎂 *Date of birth:* ${tempData.extractedDob}`),
+          tempData.extractedBirthPlace && T(`📍 *Lugar de nacimiento:* ${tempData.extractedBirthPlace}`, `📍 *Local de nascimento:* ${tempData.extractedBirthPlace}`, `📍 *Place of birth:* ${tempData.extractedBirthPlace}`),
           tempData.extractedSex && `⚧ *Sexo:* ${tempData.extractedSex}`,
         ].filter(Boolean).join('\n');
         return {
           replyText:
-            `🔍 *Datos detectados automáticamente:*\n\n` +
+            T(`🔍 *Datos detectados automáticamente:*\n\n` +
             `👤 *Nombre:* ${tempData.extractedName || '—'}\n` +
             `🆔 *Cédula:* ${tempData.extractedCi || '—'}\n` +
             (extra ? `${extra}\n` : '') +
-            `\n¿Son correctos?\n*[1]* Sí, continuar ✅\n*[2]* No — mandar otra foto de la cédula 📸`,
+            `\n¿Son correctos?\n*[1]* Sí, continuar ✅\n*[2]* No — mandar otra foto de la cédula 📸`, `🔍 *Dados detectados automaticamente:*\n\n` +
+            `👤 *Nome:* ${tempData.extractedName || '—'}\n` +
+            `🆔 *Documento:* ${tempData.extractedCi || '—'}\n` +
+            (extra ? `${extra}\n` : '') +
+            `\nEstão corretos?\n*[1]* Sim, continuar ✅\n*[2]* Não — enviar outra foto do documento 📸`, `🔍 *Automatically detected details:*\n\n` +
+            `👤 *Name:* ${tempData.extractedName || '—'}\n` +
+            `🆔 *ID card:* ${tempData.extractedCi || '—'}\n` +
+            (extra ? `${extra}\n` : '') +
+            `\nAre they correct?\n*[1]* Yes, continue ✅\n*[2]* No — send another photo of the ID card 📸`),
         };
       }
 
@@ -1511,7 +1698,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             `📸 Ok, mandá de nuevo una *foto nítida de tu cédula* (frente y, si podés, dorso). De ahí leemos todos tus datos.`,
-            `📸 Néi, emondo jey peteĩ *ta'anga potĩ nde cédula rehegua* (henondépe ha, ikatúramo, ijatukupépe). Upégui rolee opa nde mba'ekuaa.`
+            `📸 Néi, emondo jey peteĩ *ta'anga potĩ nde cédula rehegua* (henondépe ha, ikatúramo, ijatukupépe). Upégui rolee opa nde mba'ekuaa.`, `📸 Ok, envie de novo uma *foto nítida do seu documento (RG/cédula)* (frente e, se puder, verso). Dela lemos todos os seus dados.`, `📸 Ok, send a *clear photo of your ID card* again (front and, if you can, back). We'll read all your details from it.`
           ),
         };
       }
@@ -1520,17 +1707,25 @@ export class BotStateMachine {
       // (eso era un loop infinito). Se re-muestra la MISMA tarjeta de datos.
       if (!isAffirmative(cleanText)) {
         const extra = [
-          tempData.extractedDob && `🎂 *Fecha de nacimiento:* ${tempData.extractedDob}`,
-          tempData.extractedBirthPlace && `📍 *Lugar de nacimiento:* ${tempData.extractedBirthPlace}`,
+          tempData.extractedDob && T(`🎂 *Fecha de nacimiento:* ${tempData.extractedDob}`, `🎂 *Data de nascimento:* ${tempData.extractedDob}`, `🎂 *Date of birth:* ${tempData.extractedDob}`),
+          tempData.extractedBirthPlace && T(`📍 *Lugar de nacimiento:* ${tempData.extractedBirthPlace}`, `📍 *Local de nascimento:* ${tempData.extractedBirthPlace}`, `📍 *Place of birth:* ${tempData.extractedBirthPlace}`),
           tempData.extractedSex && `⚧ *Sexo:* ${tempData.extractedSex}`,
         ].filter(Boolean).join('\n');
         return {
           replyText:
-            `🔍 *Datos detectados automáticamente:*\n\n` +
+            T(`🔍 *Datos detectados automáticamente:*\n\n` +
             `👤 *Nombre:* ${tempData.extractedName || '—'}\n` +
             `🆔 *Cédula:* ${tempData.extractedCi || '—'}\n` +
             (extra ? `${extra}\n` : '') +
-            `\n¿Son correctos?\n*[1]* Sí, continuar ✅\n*[2]* No — mandar otra foto de la cédula 📸`,
+            `\n¿Son correctos?\n*[1]* Sí, continuar ✅\n*[2]* No — mandar otra foto de la cédula 📸`, `🔍 *Dados detectados automaticamente:*\n\n` +
+            `👤 *Nome:* ${tempData.extractedName || '—'}\n` +
+            `🆔 *Documento:* ${tempData.extractedCi || '—'}\n` +
+            (extra ? `${extra}\n` : '') +
+            `\nEstão corretos?\n*[1]* Sim, continuar ✅\n*[2]* Não — enviar outra foto do documento 📸`, `🔍 *Automatically detected details:*\n\n` +
+            `👤 *Name:* ${tempData.extractedName || '—'}\n` +
+            `🆔 *ID card:* ${tempData.extractedCi || '—'}\n` +
+            (extra ? `${extra}\n` : '') +
+            `\nAre they correct?\n*[1]* Yes, continue ✅\n*[2]* No — send another photo of the ID card 📸`),
         };
       }
 
@@ -1650,7 +1845,7 @@ export class BotStateMachine {
       const opts = await getConditionOptions();
       const noneIdx = opts.length + 1;
       const otrosIdx = noneIdx + 1;
-      const listEs = opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* Ninguna condición\n*(${otrosIdx})* Otros`;
+      const listEs = T(opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* Ninguna condición\n*(${otrosIdx})* Otros`, opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* Nenhuma condição\n*(${otrosIdx})* Outros`, opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* None\n*(${otrosIdx})* Other`);
       const listGn = opts.map((o, i) => `*[${i + 1}]* ${o.labelGn}`).join('\n') + `\n*[${noneIdx}]* Mba'eve\n*(${otrosIdx})* Ambue`;
 
       await updateState(
@@ -1848,7 +2043,7 @@ export class BotStateMachine {
     if (state === 'RESET_PIN') {
       const m = cleanText.match(/\b\d{4}\b/);
       if (!m) {
-        return { replyText: `🔒 *Restablecé tu PIN de Bio-Pass.*\n\nIngresá un *PIN nuevo de 4 dígitos* (Ej: 1234):` };
+        return { replyText: T(`🔒 *Restablecé tu PIN de Bio-Pass.*\n\nIngresá un *PIN nuevo de 4 dígitos* (Ej: 1234):`, `🔒 *Redefina seu PIN do Bio-Pass.*\n\nDigite um *PIN novo de 4 dígitos* (Ex: 1234):`, `🔒 *Reset your Bio-Pass PIN.*\n\nEnter a *new 4-digit PIN* (e.g. 1234):`) };
       }
       const pin = m[0];
       const salt = ZeroKnowledgeSecurity.generateSalt(16);
@@ -1872,9 +2067,13 @@ export class BotStateMachine {
       });
       return {
         replyText:
-          `✅ *PIN actualizado.*\n\n` +
+          T(`✅ *PIN actualizado.*\n\n` +
           `Tu nuevo PIN de 4 dígitos ya quedó activo. Usalo para entrar a la web y para desbloquear tu ficha médica.\n\n` +
-          `_Escribí *MENU* para ver tus opciones._`,
+          `_Escribí *MENU* para ver tus opciones._`, `✅ *PIN atualizado.*\n\n` +
+          `Seu novo PIN de 4 dígitos já está ativo. Use-o para entrar na web e para desbloquear sua ficha médica.\n\n` +
+          `_Escreva *MENU* para ver suas opções._`, `✅ *PIN updated.*\n\n` +
+          `Your new 4-digit PIN is now active. Use it to log in on the web and to unlock your medical record.\n\n` +
+          `_Type *MENU* to see your options._`),
       };
     }
 
@@ -1884,7 +2083,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             `⚠️ *El PIN debe tener exactamente 4 números.* Ingresá tu PIN de 4 dígitos (Ej: 1234):`,
-            `⚠️ *PIN oguerekova'erã 4 papapy.* Ehai nde PIN 4 papapýgui (Techapyrã: 1234):`
+            `⚠️ *PIN oguerekova'erã 4 papapy.* Ehai nde PIN 4 papapýgui (Techapyrã: 1234):`, `⚠️ *O PIN deve ter exatamente 4 números.* Digite seu PIN de 4 dígitos (Ex: 1234):`, `⚠️ *The PIN must be exactly 4 numbers.* Enter your 4-digit PIN (e.g. 1234):`
           ),
         };
       }
@@ -2128,13 +2327,13 @@ export class BotStateMachine {
 
           if (approved) {
             await PaymentService.handlePaymentSuccess(lastOrder.referenceCode);
-            return { replyText: `✅ *¡Pago confirmado!* Tu Bio-Pass está activo. Te envío tu QR y el kit de stickers.` };
+            return { replyText: T(`✅ *¡Pago confirmado!* Tu Bio-Pass está activo. Te envío tu QR y el kit de stickers.`, `✅ *Pagamento confirmado!* Seu Bio-Pass está ativo. Estou te enviando seu QR e o kit de adesivos.`, `✅ *Payment confirmed!* Your Bio-Pass is active. I'm sending you your QR and the sticker kit.`) };
           }
 
           const aliasOn = (await PaymentService.getPaymentMethods()).py.aliasEnabled || lastOrder.currency !== 'PYG';
           return {
             replyText:
-              `⏳ *Todavía no veo tu pago acreditado.*\n\n` +
+              T(`⏳ *Todavía no veo tu pago acreditado.*\n\n` +
               `Si pagaste con *tarjeta/Bancard*, puede tardar 1–2 minutos: se activa solo.\n` +
               (lastOrder.proofAt
                 ? `🧾 Ya recibimos tu comprobante: lo estamos verificando y te avisamos por acá.`
@@ -2157,7 +2356,53 @@ export class BotStateMachine {
                   pixPayload: lastOrder.pixPayload,
                 },
                 lang
-              ),
+              ), `⏳ *Ainda não vejo seu pagamento creditado.*\n\n` +
+              `Se você pagou com *cartão/Bancard*, pode levar 1–2 minutos: ativa sozinho.\n` +
+              (lastOrder.proofAt
+                ? `🧾 Já recebemos seu comprovante: estamos verificando e te avisamos por aqui.`
+                : aliasOn
+                  ? `Se você pagou por *alias / transferência*, me envie aqui a *foto do comprovante* e nós creditamos.`
+                  : `Se ainda não pagou, use o link do Bancard abaixo.`) +
+              `\n\n` +
+              PaymentService.payBlock(
+                {
+                  country: lastOrder.currency === 'PYG' ? 'PARAGUAY' : lastOrder.currency === 'BRL' ? 'BRASIL' : 'USA',
+                  formattedAmount:
+                    lastOrder.currency === 'PYG'
+                      ? fmtGs(lastOrder.amount)
+                      : lastOrder.currency === 'BRL'
+                        ? fmtBrl(lastOrder.amount)
+                        : fmtUsd(lastOrder.amount),
+                  referenceCode: lastOrder.referenceCode,
+                  paymentLink: `${config.frontendUrl}/checkout?ref=${lastOrder.referenceCode}`,
+                  aliasInfo: aliasOn ? lastOrder.aliasInfo : null,
+                  pixPayload: lastOrder.pixPayload,
+                },
+                lang
+              ), `⏳ *I don't see your payment credited yet.*\n\n` +
+              `If you paid by *card/Bancard*, it can take 1–2 minutes: it activates automatically.\n` +
+              (lastOrder.proofAt
+                ? `🧾 We've received your receipt: we're verifying it and will let you know here.`
+                : aliasOn
+                  ? `If you paid by *alias / transfer*, send me the *photo of the receipt* here and we'll credit it.`
+                  : `If you haven't paid yet, use the Bancard link below.`) +
+              `\n\n` +
+              PaymentService.payBlock(
+                {
+                  country: lastOrder.currency === 'PYG' ? 'PARAGUAY' : lastOrder.currency === 'BRL' ? 'BRASIL' : 'USA',
+                  formattedAmount:
+                    lastOrder.currency === 'PYG'
+                      ? fmtGs(lastOrder.amount)
+                      : lastOrder.currency === 'BRL'
+                        ? fmtBrl(lastOrder.amount)
+                        : fmtUsd(lastOrder.amount),
+                  referenceCode: lastOrder.referenceCode,
+                  paymentLink: `${config.frontendUrl}/checkout?ref=${lastOrder.referenceCode}`,
+                  aliasInfo: aliasOn ? lastOrder.aliasInfo : null,
+                  pixPayload: lastOrder.pixPayload,
+                },
+                lang
+              )),
           };
         }
       }
@@ -2239,7 +2484,11 @@ export class BotStateMachine {
             `\n\n*[1]* 💊 ${n > 1 ? 'Medicamentos' : 'Un medicamento'}\n*[2]* 📄 ${n > 1 ? 'Recetas' : 'Una receta'}\n*[3]* 🧪 ${n > 1 ? 'Estudios / análisis' : 'Un estudio / análisis'}\n*[4]* 🧾 Un comprobante de pago\n\n` +
             `_Podés seguir mandando archivos y elegir al final. Si fue sin querer, escribí "fue un error"._`,
           (n > 1 ? `📎 Ahupytýma *${n} archivo*. Mba'épa?` : "📎 Ahupytýma ne archivo. Mba'épa?") +
-            `\n\n*[1]* 💊 Pohã\n*[2]* 📄 Receta\n*[3]* 🧪 Estudio\n*[4]* 🧾 Comprobante de pago`
+            `\n\n*[1]* 💊 Pohã\n*[2]* 📄 Receta\n*[3]* 🧪 Estudio\n*[4]* 🧾 Comprobante de pago`, (n > 1 ? `📎 Recebi *${n} arquivos*. O que são?` : '📎 Recebi seu arquivo. O que é?') +
+            `\n\n*[1]* 💊 ${n > 1 ? 'Medicamentos' : 'Um medicamento'}\n*[2]* 📄 ${n > 1 ? 'Receitas' : 'Uma receita'}\n*[3]* 🧪 ${n > 1 ? 'Exames / análises' : 'Um exame / análise'}\n*[4]* 🧾 Um comprovante de pagamento\n\n` +
+            `_Você pode continuar enviando arquivos e escolher no final. Se foi sem querer, digite "foi um erro"._`, (n > 1 ? `📎 I got *${n} files*. What are they?` : '📎 I got your file. What is it?') +
+            `\n\n*[1]* 💊 ${n > 1 ? 'Medications' : 'A medication'}\n*[2]* 📄 ${n > 1 ? 'Prescriptions' : 'A prescription'}\n*[3]* 🧪 ${n > 1 ? 'Test results / lab work' : 'A test result / lab work'}\n*[4]* 🧾 A payment receipt\n\n` +
+            `_You can keep sending files and choose at the end. If it was by accident, type "it was a mistake"._`
         );
 
       const activeMenu = (): string =>
@@ -2273,7 +2522,37 @@ export class BotStateMachine {
             `*[9]* 📥 Emboguejy (pohã, receta, estudio, momandu'a, turno, sticker)\n` +
             `*[10]* 💬 Soporte ndive\n\n` +
             `🔔 _Ehai *NOTIFICACIONES* rehóvo emyendy hag̃ua alertas push._\n` +
-            `_Embohovái papapy reheve, emondo ta'anga/PDF, térã ñe'ẽ._`
+            `_Embohovái papapy reheve, emondo ta'anga/PDF, térã ñe'ẽ._`, `👋 *Olá, ${user!.fullName || 'Titular Bio-Pass'}*\n\n` +
+            `O que você quer fazer hoje?\n\n` +
+            `*[1]* 💊 Adicionar *medicamento* (o que você está tomando)\n` +
+            `*[2]* 📄 Adicionar *receita* médica\n` +
+            `*[3]* 🧪 Adicionar *exame* / avaliação médica\n` +
+            `*[4]* 📁 Ver meu *perfil médico*\n` +
+            `*[5]* ⏰ *Lembretes de medicação* (horários dos seus remédios)\n` +
+            `*[6]* 🩺 *Agendar com um médico* · consultas (especialidade, horário livre, agendamento)\n` +
+            `*[7]* 🏷️ Baixar Kit de Adesivos (3x3 cm) e QR\n` +
+            `*[8]* ✏️ Alterar dados do meu perfil (contato, endereço, etc.)\n` +
+            `*[9]* 📥 *Baixar* (medicamentos, receitas, exames, lembretes, consultas, adesivos)\n` +
+            `*[10]* 💬 Falar com o suporte\n\n` +
+            `🎁 _Digite *PROMO*: traga um cliente e ganhe 1 mês grátis._\n` +
+            `💳 _Digite *RENOVAR* para ver seu vencimento e como pagar._\n` +
+            `🔔 _Digite *NOTIFICAÇÕES* para ativar alertas push no seu celular._\n` +
+            `_Responda com o número, mande uma foto/PDF ou um áudio._`, `👋 *Hi, ${user!.fullName || 'Bio-Pass account holder'}*\n\n` +
+            `What would you like to do today?\n\n` +
+            `*[1]* 💊 Add a *medication* (what you're taking)\n` +
+            `*[2]* 📄 Add a medical *prescription*\n` +
+            `*[3]* 🧪 Add a *test result* / medical evaluation\n` +
+            `*[4]* 📁 View my *medical profile*\n` +
+            `*[5]* ⏰ *Medication reminders* (times for your medicines)\n` +
+            `*[6]* 🩺 *Book with a doctor* · appointments (specialty, free slots, booking)\n` +
+            `*[7]* 🏷️ Download Sticker Kit (3x3 cm) and QR\n` +
+            `*[8]* ✏️ Edit my profile details (contact, address, etc.)\n` +
+            `*[9]* 📥 *Download* (medications, prescriptions, medical records, reminders, appointments, stickers)\n` +
+            `*[10]* 💬 Talk to support\n\n` +
+            `🎁 _Type *PROMO*: bring a customer and get 1 month free._\n` +
+            `💳 _Type *RENEW* to see your expiration date and how to pay._\n` +
+            `🔔 _Type *NOTIFICATIONS* to turn on push alerts on your phone._\n` +
+            `_Reply with the number, send a photo/PDF, or a voice note._`
         );
 
       // ---------- Baja voluntaria ("El Puente de la Empatía") ----------
@@ -2405,16 +2684,16 @@ export class BotStateMachine {
         conflicts: string[];
       }): string => {
         const lines: string[] = [];
-        if (r.added.length) lines.push(tr(`✅ Agregado: *${r.added.join(', ')}*`, `✅ Ojeagrega: *${r.added.join(', ')}*`));
-        if (r.updated.length) lines.push(tr(`♻️ Actualizado: *${r.updated.join(', ')}*`, `♻️ Oñemoambue: *${r.updated.join(', ')}*`));
+        if (r.added.length) lines.push(tr(`✅ Agregado: *${r.added.join(', ')}*`, `✅ Ojeagrega: *${r.added.join(', ')}*`, `✅ Adicionado: *${r.added.join(', ')}*`, `✅ Added: *${r.added.join(', ')}*`));
+        if (r.updated.length) lines.push(tr(`♻️ Actualizado: *${r.updated.join(', ')}*`, `♻️ Oñemoambue: *${r.updated.join(', ')}*`, `♻️ Atualizado: *${r.updated.join(', ')}*`, `♻️ Updated: *${r.updated.join(', ')}*`));
         lines.push('');
-        lines.push(tr(`💊 *Tu medicación actual (${r.list.length}):*`, `💊 *Ne pohã ko'ág̃agua (${r.list.length}):*`));
+        lines.push(tr(`💊 *Tu medicación actual (${r.list.length}):*`, `💊 *Ne pohã ko'ág̃agua (${r.list.length}):*`, `💊 *Sua medicação atual (${r.list.length}):*`, `💊 *Your current medications (${r.list.length}):*`));
         lines.push(formatMedications(r.list));
         if (r.conflicts.length) {
           lines.push('');
-          lines.push(tr('⚠️ *Atención — posible interacción con tu ficha:*', '⚠️ *Ejesareko:*'));
+          lines.push(tr('⚠️ *Atención — posible interacción con tu ficha:*', '⚠️ *Ejesareko:*', '⚠️ *Atenção — possível interação com a sua ficha:*', '⚠️ *Warning — possible interaction with your record:*'));
           for (const c of r.conflicts) lines.push(`• ${c}`);
-          lines.push(tr('_Confirmá con tu médico._', '_Eñemongeta nde médico ndive._'));
+          lines.push(tr('_Confirmá con tu médico._', '_Eñemongeta nde médico ndive._', '_Confirme com seu médico._', '_Check with your doctor._'));
         }
         // Puente lista → recordatorio: si algún med recién agregado trae frecuencia,
         // ofrecer programarle el aviso a la hora de tomarlo.
@@ -2424,7 +2703,7 @@ export class BotStateMachine {
           lines.push(
             tr(
               `⏰ _¿Querés que te avise a la hora de tomar *${withFreq.map((m) => m.name).join(', ')}*? Escribí *5* y te lo programo._`,
-              `⏰ _Ehai *5* romomandu'a hag̃ua ndéve._`
+              `⏰ _Ehai *5* romomandu'a hag̃ua ndéve._`, `⏰ _Quer que eu te avise na hora de tomar *${withFreq.map((m) => m.name).join(', ')}*? Digite *5* e eu programo para você._`, `⏰ _Want me to remind you when it's time to take *${withFreq.map((m) => m.name).join(', ')}*? Type *5* and I'll set it up for you._`
             )
           );
         }
@@ -2489,14 +2768,16 @@ export class BotStateMachine {
               `✅ *Receta guardada en tu bóveda.*\n\n💊 Vi estos medicamentos:\n${listStr}\n\n` +
                 `¿Los agrego a tu *Medicación actual*?\n*[1]* Sí   *[2]* No, solo la receta`,
               `✅ *Receta oñeguarda.*\n\n💊 Pohã ojejuhúva:\n${listStr}\n\n` +
-                `¿Ambojoapy ne *pohã ko'ág̃aguápe*?\n*[1]* Heẽ   *[2]* Nahániri`
+                `¿Ambojoapy ne *pohã ko'ág̃aguápe*?\n*[1]* Heẽ   *[2]* Nahániri`, `✅ *Receita salva no seu cofre.*\n\n💊 Vi estes medicamentos:\n${listStr}\n\n` +
+                `Quer que eu adicione à sua *Medicação atual*?\n*[1]* Sim   *[2]* Não, só a receita`, `✅ *Prescription saved in your vault.*\n\n💊 I found these medications:\n${listStr}\n\n` +
+                `Should I add them to your *Current medications*?\n*[1]* Yes   *[2]* No, just the prescription`
             ),
           };
         }
         return {
           replyText: tr(
             `✅ *Receta guardada en tu bóveda cifrada.*\n\n_Mandá otra o escribí *LISTO*._`,
-            `✅ *Receta oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`
+            `✅ *Receta oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`, `✅ *Receita salva no seu cofre criptografado.*\n\n_Envie outra ou digite *PRONTO*._`, `✅ *Prescription saved in your encrypted vault.*\n\n_Send another one or type *DONE*._`
           ),
         };
       };
@@ -2519,7 +2800,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             `✅ *Guardado en tu bóveda cifrada.*\n_Solo vos y tu médico pueden verlo con tu PIN._\n\n_Mandá otro archivo o escribí *LISTO*._`,
-            `✅ *Oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`
+            `✅ *Oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`, `✅ *Salvo no seu cofre criptografado.*\n_Só você e seu médico podem ver com o seu PIN._\n\n_Envie outro arquivo ou digite *PRONTO*._`, `✅ *Saved in your encrypted vault.*\n_Only you and your doctor can see it with your PIN._\n\n_Send another file or type *DONE*._`
           ),
         };
       };
@@ -2538,7 +2819,7 @@ export class BotStateMachine {
         // El tope alto solo evita pasar el largo máximo de un mensaje de WhatsApp.
         const ROWS_MAX = 60;
         const rows = (arr: typeof studies): string => {
-          if (!arr.length) return tr('_Nada cargado._', '_Ndaipóri._');
+          if (!arr.length) return tr('_Nada cargado._', '_Ndaipóri._', '_Nada cadastrado._', '_Nothing added yet._');
           // Fecha sola guardada a medianoche UTC (cargas web) → mostrar ese mismo día,
           // no el anterior (misma regla que en la descarga de documentos).
           const fmt = (v: Date) => {
@@ -2547,7 +2828,7 @@ export class BotStateMachine {
           };
           const lines = arr.slice(0, ROWS_MAX).map((s) => `• ${s.title} — ${fmt(s.studyDate || s.createdAt)}`);
           if (arr.length > ROWS_MAX) {
-            lines.push(tr(`_… y ${arr.length - ROWS_MAX} más. Escribí *9* para descargarlos todos._`, `_… ha ${arr.length - ROWS_MAX} ve. Ehai *9*._`));
+            lines.push(tr(`_… y ${arr.length - ROWS_MAX} más. Escribí *9* para descargarlos todos._`, `_… ha ${arr.length - ROWS_MAX} ve. Ehai *9*._`, `_… e mais ${arr.length - ROWS_MAX}. Digite *9* para baixar todos._`, `_… and ${arr.length - ROWS_MAX} more. Type *9* to download them all._`));
           }
           return lines.join('\n');
         };
@@ -2561,10 +2842,10 @@ export class BotStateMachine {
           },
         });
         const remBlock = reminders.length
-          ? `\n⏰ *${tr('Recordatorios y turnos activos', "Momandu'a")} (${reminders.length}):*\n${MedicationReminderService.format(reminders)}\n`
+          ? `\n⏰ *${tr('Recordatorios y turnos activos', "Momandu'a", 'Lembretes e consultas ativos', 'Active reminders and appointments')} (${reminders.length}):*\n${MedicationReminderService.format(reminders)}\n`
           : '';
 
-        let condStr = tr('Ninguna declarada', 'Ndaipóri');
+        let condStr = tr('Ninguna declarada', 'Ndaipóri', 'Nenhuma declarada', 'None declared');
         try {
           const arr = user!.emergencyConditions ? JSON.parse(user!.emergencyConditions) : [];
           if (Array.isArray(arr) && arr.length) condStr = arr.join(', ');
@@ -2573,34 +2854,76 @@ export class BotStateMachine {
         }
 
         const contactBlock = contact
-          ? `🚨 *${tr('CONTACTO DE EMERGENCIA', 'CONTACTO DE EMERGENCIA')}:*\n• ${contact.fullName} — 📞 ${contact.phoneNumber}${contact.relationship ? ` (${contact.relationship})` : ''}\n\n`
-          : `🚨 *${tr('CONTACTO DE EMERGENCIA', 'CONTACTO DE EMERGENCIA')}:*\n_${tr('Sin contacto asignado — escribí 8 para agregar uno.', 'Ndaipóri contacto.')}_\n\n`;
+          ? `🚨 *${tr('CONTACTO DE EMERGENCIA', 'CONTACTO DE EMERGENCIA', 'CONTATO DE EMERGÊNCIA', 'EMERGENCY CONTACT')}:*\n• ${contact.fullName} — 📞 ${contact.phoneNumber}${contact.relationship ? ` (${contact.relationship})` : ''}\n\n`
+          : `🚨 *${tr('CONTACTO DE EMERGENCIA', 'CONTACTO DE EMERGENCIA', 'CONTATO DE EMERGÊNCIA', 'EMERGENCY CONTACT')}:*\n_${tr('Sin contacto asignado — escribí 8 para agregar uno.', 'Ndaipóri contacto.', 'Sem contato definido — digite 8 para adicionar um.', 'No contact assigned — type 8 to add one.')}_\n\n`;
 
         const bloodStr = user!.bloodType ? ` | 🩸 *Grupo:* ${user!.bloodType}` : '';
-        const idLine = user!.ciNumber ? `🆔 *Cédula:* ${user!.ciNumber}${bloodStr}` : '';
+        const idLine = T(user!.ciNumber ? `🆔 *Cédula:* ${user!.ciNumber}${bloodStr}` : '', user!.ciNumber ? `🆔 *Documento:* ${user!.ciNumber}${bloodStr}` : '', user!.ciNumber ? `🆔 *ID card:* ${user!.ciNumber}${bloodStr}` : '');
 
-        return (
-          `📁 *${tr('TU PASAPORTE MÉDICO BIO-PASS', 'NE PASAPORTE MÉDICO BIO-PASS')}*\n\n` +
+        return T((
+          `📁 *${tr('TU PASAPORTE MÉDICO BIO-PASS', 'NE PASAPORTE MÉDICO BIO-PASS', 'SEU PASSAPORTE MÉDICO BIO-PASS', 'YOUR BIO-PASS MEDICAL PASSPORT')}*\n\n` +
           `👤 *Titular:* ${user!.fullName || 'Usuario Bio-Pass'}\n` +
           (idLine ? `${idLine}\n` : '') +
           (user!.address ? `🏠 *Domicilio:* ${user!.address}\n` : '') +
           (user!.email ? `📧 *Correo:* ${user!.email}\n` : '') +
           `\n` +
           contactBlock +
-          `⚠️ *${tr('ALERTAS CRÍTICAS DE SALUD', 'ALERTAS CRÍTICAS')}:*\n` +
-          `• *Alergias severas:* ${user!.severeAllergies || tr('Ninguna declarada', 'Ndaipóri')}\n` +
+          `⚠️ *${tr('ALERTAS CRÍTICAS DE SALUD', 'ALERTAS CRÍTICAS', 'ALERTAS CRÍTICOS DE SAÚDE', 'CRITICAL HEALTH ALERTS')}:*\n` +
+          `• *Alergias severas:* ${user!.severeAllergies || tr('Ninguna declarada', 'Ndaipóri', 'Nenhuma declarada', 'None declared')}\n` +
           `• *Condiciones preexistentes:* ${condStr}\n` +
           (user!.contraindicatedMeds && user!.contraindicatedMeds !== 'Ninguno declarado' ? `• *Medicamentos contraindicados:* ${user!.contraindicatedMeds}\n` : '') +
-          `\n💊 *${tr('Medicación actual', "Pohã ko'ág̃agua")} (${meds.length}):*\n` +
-          `${meds.length ? formatMedications(meds, { max: 10 }) : tr('_Sin medicamentos cargados._', '_Ndaipóri pohã._')}\n` +
+          `\n💊 *${tr('Medicación actual', "Pohã ko'ág̃agua", 'Medicação atual', 'Current medications')} (${meds.length}):*\n` +
+          `${meds.length ? formatMedications(meds, { max: 10 }) : tr('_Sin medicamentos cargados._', '_Ndaipóri pohã._', '_Sem medicamentos cadastrados._', '_No medications added._')}\n` +
           remBlock +
-          `\n📄 *${tr('Recetas guardadas', 'Receta')} (${rx.length}):*\n${rows(rx)}\n\n` +
-          `🧪 *${tr('Estudios médicos', 'Estudio')} (${est.length}):*\n${rows(est)}\n` +
-          (conflicts.length ? `\n⚠️ *${tr('Interacción detectada', 'Ejesareko')}:*\n${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
+          `\n📄 *${tr('Recetas guardadas', 'Receta', 'Receitas salvas', 'Saved prescriptions')} (${rx.length}):*\n${rows(rx)}\n\n` +
+          `🧪 *${tr('Estudios médicos', 'Estudio', 'Exames médicos', 'Medical records')} (${est.length}):*\n${rows(est)}\n` +
+          (conflicts.length ? `\n⚠️ *${tr('Interacción detectada', 'Ejesareko', 'Interação detectada', 'Interaction detected')}:*\n${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
           `\n🌐 *Ficha QR de Rescate:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n` +
           `🔐 *Acceso Web (con tu PIN):* https://bio-pass.cnid.com.py/\n\n` +
-          tr('_Escribí *8* para modificar datos o *MENU* para volver._', '_Ehai *8* emoambue hag̃ua térã *MENU*._')
-        );
+          tr('_Escribí *8* para modificar datos o *MENU* para volver._', '_Ehai *8* emoambue hag̃ua térã *MENU*._', '_Digite *8* para alterar dados ou *MENU* para voltar._', '_Type *8* to edit your details or *MENU* to go back._')
+        ), (
+          `📁 *${tr('TU PASAPORTE MÉDICO BIO-PASS', 'NE PASAPORTE MÉDICO BIO-PASS', 'SEU PASSAPORTE MÉDICO BIO-PASS', 'YOUR BIO-PASS MEDICAL PASSPORT')}*\n\n` +
+          `👤 *Titular:* ${user!.fullName || 'Usuário Bio-Pass'}\n` +
+          (idLine ? `${idLine}\n` : '') +
+          (user!.address ? `🏠 *Endereço:* ${user!.address}\n` : '') +
+          (user!.email ? `📧 *E-mail:* ${user!.email}\n` : '') +
+          `\n` +
+          contactBlock +
+          `⚠️ *${tr('ALERTAS CRÍTICAS DE SALUD', 'ALERTAS CRÍTICAS', 'ALERTAS CRÍTICOS DE SAÚDE', 'CRITICAL HEALTH ALERTS')}:*\n` +
+          `• *Alergias graves:* ${user!.severeAllergies || tr('Ninguna declarada', 'Ndaipóri', 'Nenhuma declarada', 'None declared')}\n` +
+          `• *Condições preexistentes:* ${condStr}\n` +
+          (user!.contraindicatedMeds && user!.contraindicatedMeds !== 'Ninguno declarado' ? `• *Medicamentos contraindicados:* ${user!.contraindicatedMeds}\n` : '') +
+          `\n💊 *${tr('Medicación actual', "Pohã ko'ág̃agua", 'Medicação atual', 'Current medications')} (${meds.length}):*\n` +
+          `${meds.length ? formatMedications(meds, { max: 10 }) : tr('_Sin medicamentos cargados._', '_Ndaipóri pohã._', '_Sem medicamentos cadastrados._', '_No medications added._')}\n` +
+          remBlock +
+          `\n📄 *${tr('Recetas guardadas', 'Receta', 'Receitas salvas', 'Saved prescriptions')} (${rx.length}):*\n${rows(rx)}\n\n` +
+          `🧪 *${tr('Estudios médicos', 'Estudio', 'Exames médicos', 'Medical records')} (${est.length}):*\n${rows(est)}\n` +
+          (conflicts.length ? `\n⚠️ *${tr('Interacción detectada', 'Ejesareko', 'Interação detectada', 'Interaction detected')}:*\n${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
+          `\n🌐 *Ficha QR de Resgate:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n` +
+          `🔐 *Acesso Web (com seu PIN):* https://bio-pass.cnid.com.py/\n\n` +
+          tr('_Escribí *8* para modificar datos o *MENU* para volver._', '_Ehai *8* emoambue hag̃ua térã *MENU*._', '_Digite *8* para alterar dados ou *MENU* para voltar._', '_Type *8* to edit your details or *MENU* to go back._')
+        ), (
+          `📁 *${tr('TU PASAPORTE MÉDICO BIO-PASS', 'NE PASAPORTE MÉDICO BIO-PASS', 'SEU PASSAPORTE MÉDICO BIO-PASS', 'YOUR BIO-PASS MEDICAL PASSPORT')}*\n\n` +
+          `👤 *Account holder:* ${user!.fullName || 'Bio-Pass user'}\n` +
+          (idLine ? `${idLine}\n` : '') +
+          (user!.address ? `🏠 *Address:* ${user!.address}\n` : '') +
+          (user!.email ? `📧 *Email:* ${user!.email}\n` : '') +
+          `\n` +
+          contactBlock +
+          `⚠️ *${tr('ALERTAS CRÍTICAS DE SALUD', 'ALERTAS CRÍTICAS', 'ALERTAS CRÍTICOS DE SAÚDE', 'CRITICAL HEALTH ALERTS')}:*\n` +
+          `• *Severe allergies:* ${user!.severeAllergies || tr('Ninguna declarada', 'Ndaipóri', 'Nenhuma declarada', 'None declared')}\n` +
+          `• *Pre-existing conditions:* ${condStr}\n` +
+          (user!.contraindicatedMeds && user!.contraindicatedMeds !== 'Ninguno declarado' ? `• *Contraindicated medications:* ${user!.contraindicatedMeds}\n` : '') +
+          `\n💊 *${tr('Medicación actual', "Pohã ko'ág̃agua", 'Medicação atual', 'Current medications')} (${meds.length}):*\n` +
+          `${meds.length ? formatMedications(meds, { max: 10 }) : tr('_Sin medicamentos cargados._', '_Ndaipóri pohã._', '_Sem medicamentos cadastrados._', '_No medications added._')}\n` +
+          remBlock +
+          `\n📄 *${tr('Recetas guardadas', 'Receta', 'Receitas salvas', 'Saved prescriptions')} (${rx.length}):*\n${rows(rx)}\n\n` +
+          `🧪 *${tr('Estudios médicos', 'Estudio', 'Exames médicos', 'Medical records')} (${est.length}):*\n${rows(est)}\n` +
+          (conflicts.length ? `\n⚠️ *${tr('Interacción detectada', 'Ejesareko', 'Interação detectada', 'Interaction detected')}:*\n${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
+          `\n🌐 *Rescue QR record:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n` +
+          `🔐 *Web access (with your PIN):* https://bio-pass.cnid.com.py/\n\n` +
+          tr('_Escribí *8* para modificar datos o *MENU* para volver._', '_Ehai *8* emoambue hag̃ua térã *MENU*._', '_Digite *8* para alterar dados ou *MENU* para voltar._', '_Type *8* to edit your details or *MENU* to go back._')
+        ));
       };
 
       // ---- Diálogo guiado de recordatorios / turnos (sub-modos ACTIVE_REMIND_*) ----
@@ -2662,8 +2985,10 @@ export class BotStateMachine {
         if (step === '') {
           return {
             replyText:
-              `📋 *Confirmá ${d.kind === 'APPOINTMENT' ? 'la cita' : 'el recordatorio de medicación'}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n` +
-              `*[1]* Sí, guardar   *[2]* No`,
+              T(`📋 *Confirmá ${d.kind === 'APPOINTMENT' ? 'la cita' : 'el recordatorio de medicación'}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n` +
+              `*[1]* Sí, guardar   *[2]* No`, `📋 *Confirme ${d.kind === 'APPOINTMENT' ? 'a consulta' : 'o lembrete de medicação'}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n` +
+              `*[1]* Sim, salvar   *[2]* Não`, `📋 *Confirm ${d.kind === 'APPOINTMENT' ? 'the appointment' : 'the medication reminder'}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n` +
+              `*[1]* Yes, save   *[2]* No`),
           };
         }
         return { replyText: remindQuestion(step, d) };
@@ -2735,7 +3060,39 @@ export class BotStateMachine {
             `↩️ *LISTO* para volver al menú`,
           `⏰ *Pohã momandu'a*\n\n` +
             (rows.length ? `${MedicationReminderService.format(rows)}\n\n` : '') +
-            `➕ Ehai *réra + dosis + aravo*: _"Losartán 50 mg 8 ha 20"_\n\n_*borrar N* · *LISTO*_`
+            `➕ Ehai *réra + dosis + aravo*: _"Losartán 50 mg 8 ha 20"_\n\n_*borrar N* · *LISTO*_`, `⏰ *Lembretes de medicação*\n\n` +
+            (rows.length
+              ? `*Seus medicamentos com horário:*\n${MedicationReminderService.format(rows)}\n\n`
+              : `_Você ainda não tem nenhum medicamento com horário._\n\n`) +
+            `➕ *Para adicionar um*, me escreva ou mande um áudio com o *nome, a dose e o horário*:\n` +
+            `• _"Losartana 50 mg às 8 e às 20"_\n` +
+            `• _"Ibuprofeno de 8 em 8 horas, tomei há 1 hora"_\n` +
+            `• _"Amoxicilina de 8 em 8 horas por 7 dias"_\n` +
+            `📸 _Ou mande a foto da receita e eu monto os horários._\n\n` +
+            `🔔 _Eu te aviso 10 minutos antes e na hora de cada dose, por WhatsApp e notificação._\n\n` +
+            (rows.length
+              ? `✏️ *Alterar:* _"muda o horário do 1 para as 9"_ ou *editar 1*\n` +
+                `🛑 *Pausar:* *parar 1* (para de avisar) · ▶️ *ativar 1* · *parar todos*\n` +
+                `🗑️ *Apagar:* *apagar 1* (tira da lista)\n` +
+                `📆 *Data de término:* _"o 1 até 30/04"_ — ao chegar, para sozinho\n`
+              : '') +
+            `↩️ *PRONTO* para voltar ao menu`, `⏰ *Medication reminders*\n\n` +
+            (rows.length
+              ? `*Your medications with a schedule:*\n${MedicationReminderService.format(rows)}\n\n`
+              : `_You don't have any scheduled medications yet._\n\n`) +
+            `➕ *To add one*, text me or send a voice note with the *name, dose and time*:\n` +
+            `• _"Losartan 50 mg at 8 and at 20"_\n` +
+            `• _"Ibuprofen every 8 hours, took it 1 hour ago"_\n` +
+            `• _"Amoxicillin every 8 hours for 7 days"_\n` +
+            `📸 _Or send a photo of the prescription and I'll set up the times._\n\n` +
+            `🔔 _I'll remind you 10 minutes before and at the time of each dose, via WhatsApp and notification._\n\n` +
+            (rows.length
+              ? `✏️ *Change:* _"change the time of 1 to 9"_ or *edit 1*\n` +
+                `🛑 *Stop:* *stop 1* (stops reminding) · ▶️ *activate 1* · *stop all*\n` +
+                `🗑️ *Delete:* *delete 1* (removes it from the list)\n` +
+                `📆 *End date:* _"1 until 30/04"_ — when it arrives, it stops on its own\n`
+              : '') +
+            `↩️ *DONE* to go back to the menu`
         );
       const apptsMenuText = (rows: Awaited<ReturnType<typeof listAppointments>>): string =>
         tr(
@@ -2760,7 +3117,43 @@ export class BotStateMachine {
             `↩️ *LISTO* para volver al menú`,
           `🩺 *Turno médico*\n\n` +
             (rows.length ? `${MedicationReminderService.format(rows)}\n\n` : '') +
-            `➕ Ehai: _"Cardiólogo 20/10 10:00"_\n\n_*borrar N* · *LISTO*_`
+            `➕ Ehai: _"Cardiólogo 20/10 10:00"_\n\n_*borrar N* · *LISTO*_`, `🩺 *Consultas médicas*\n\n` +
+            `*[1]* 🩺 *Agendar com um médico* — escolha a especialidade, veja os *horários livres* e marque sua consulta.\n` +
+            `      _Você também pode digitar *DOCTOR* ou a especialidade (ex: "preciso de um cardiologista")._\n\n` +
+            (rows.length
+              ? `*Suas consultas pendentes:*\n${MedicationReminderService.format(rows)}\n\n`
+              : `_Você ainda não tem consultas agendadas._\n\n`) +
+            `➕ *Ou anote uma consulta sua* (só lembrete, sem agendar com nossos médicos): me escreva *com quem ou do que é, o dia e a hora*:\n` +
+            `• _"Cardiologista dia 20/10 às 10:00"_\n` +
+            `• _"Consulta com a Dra. López amanhã às 3 da tarde"_\n` +
+            `• _"Dentista na quinta às 9, me avisa 2 horas antes"_\n\n` +
+            `🔔 _Eu te aviso 1 hora antes (ou quando você pedir) e de novo 10 minutos antes, por WhatsApp e notificação._\n\n` +
+            (rows.length
+              ? `✏️ *Alterar:* _"a consulta 1 mudou para as 17"_ ou *editar 1*\n` +
+                `🛑 *Pausar o aviso:* *parar 1* · ▶️ *ativar 1* · *parar todos*\n` +
+                `🗑️ *Cancelar a consulta:* *apagar 1*\n`
+              : '') +
+            `📆 *Data limite:* _"a consulta 1 até 14/10"_ — chegada essa data, para sozinho\n` +
+            `_E quando passa o dia da consulta, o aviso também para sozinho._\n` +
+            `↩️ *PRONTO* para voltar ao menu`, `🩺 *Medical appointments*\n\n` +
+            `*[1]* 🩺 *Book with a doctor* — choose the specialty, check the *available times* and book your appointment.\n` +
+            `      _You can also type *DOCTOR* or the specialty (e.g. "I need a cardiologist")._\n\n` +
+            (rows.length
+              ? `*Your upcoming appointments:*\n${MedicationReminderService.format(rows)}\n\n`
+              : `_You don't have any appointments booked yet._\n\n`) +
+            `➕ *Or add your own appointment* (reminder only, not booked with our doctors): text me *who or what it's for, the day and the time*:\n` +
+            `• _"Cardiologist on 20/10 at 10:00"_\n` +
+            `• _"Appointment with Dr. López tomorrow at 3 in the afternoon"_\n` +
+            `• _"Dentist on Thursday at 9, remind me 2 hours before"_\n\n` +
+            `🔔 _I'll remind you 1 hour before (or whenever you ask) and again 10 minutes before, via WhatsApp and notification._\n\n` +
+            (rows.length
+              ? `✏️ *Change:* _"appointment 1 moved to 17"_ or *edit 1*\n` +
+                `🛑 *Stop the reminder:* *stop 1* · ▶️ *activate 1* · *stop all*\n` +
+                `🗑️ *Cancel the appointment:* *delete 1*\n`
+              : '') +
+            `📆 *Cutoff date:* _"appointment 1 until 14/10"_ — once that date arrives, it stops on its own\n` +
+            `_And once the appointment day has passed, the reminder stops on its own too._\n` +
+            `↩️ *DONE* to go back to the menu`
         );
       /** Submenú al que se vuelve después de guardar / cancelar algo de este tipo. */
       const reminderHome = (kind?: string) => (kind === 'APPOINTMENT' ? 'ACTIVE_APPOINTMENTS' : 'ACTIVE_REMINDER');
@@ -2798,7 +3191,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               '🔒 *Por seguridad, tus estudios y recetas solo se envían al WhatsApp registrado en tu cuenta.*\n\nEscribime desde ese WhatsApp y elegí la opción *9*, o entrá a tu panel en la web con tu número y PIN.',
-              '🔒 Nde documento oñemondo WhatsApp-pe añoite. Ehai *9* WhatsApp-gui.'
+              '🔒 Nde documento oñemondo WhatsApp-pe añoite. Ehai *9* WhatsApp-gui.', '🔒 *Por segurança, seus exames e receitas só são enviados ao WhatsApp cadastrado na sua conta.*\n\nMe escreva desse WhatsApp e escolha a opção *9*, ou acesse seu painel na web com seu número e PIN.', '🔒 *For security, your medical records and prescriptions are only sent to the WhatsApp number registered on your account.*\n\nText me from that WhatsApp and choose option *9*, or log in to your web dashboard with your number and PIN.'
             ),
           };
         }
@@ -2826,16 +3219,16 @@ export class BotStateMachine {
             )
           );
           if (hits.length) rows = hits;
-          else if (rows.length) notFoundNote = tr(`🔍 No encontré uno que diga *${term}*, así que te mando todos.\n\n`, `🔍 Ndajuhúi *${term}*.\n\n`);
+          else if (rows.length) notFoundNote = tr(`🔍 No encontré uno que diga *${term}*, así que te mando todos.\n\n`, `🔍 Ndajuhúi *${term}*.\n\n`, `🔍 Não encontrei nenhum que diga *${term}*, então te mando todos.\n\n`, `🔍 I didn't find one that says *${term}*, so I'm sending you all of them.\n\n`);
         }
 
         // Filtro por rango de fechas del submenú de descargas.
         const totalAntesDelRango = rows.length;
         rows = rows.filter((s) => inRange(s.studyDate || s.createdAt, range));
-        const rangeNote = range.fromYmd || range.toYmd ? `📅 _Período: ${range.label}_\n\n` : '';
+        const rangeNote = T(range.fromYmd || range.toYmd ? `📅 _Período: ${range.label}_\n\n` : '', range.fromYmd || range.toYmd ? `📅 _Período: ${range.label}_\n\n` : '', range.fromYmd || range.toYmd ? `📅 _Period: ${range.label}_\n\n` : '');
 
         const what =
-          scope === 'PRESCRIPTIONS' ? tr('recetas', 'receta') : scope === 'STUDIES' ? tr('estudios', 'estudio') : tr('estudios ni recetas', 'documento');
+          scope === 'PRESCRIPTIONS' ? tr('recetas', 'receta', 'receitas', 'prescriptions') : scope === 'STUDIES' ? tr('estudios', 'estudio', 'exames', 'medical records') : tr('estudios ni recetas', 'documento', 'exames nem receitas', 'medical records or prescriptions');
         if (!rows.length) {
           const porElRango = totalAntesDelRango > 0 && (range.fromYmd || range.toYmd);
           return {
@@ -2845,7 +3238,15 @@ export class BotStateMachine {
                   `Tenés ${totalAntesDelRango} guardado(s) en otras fechas — pedime *[9]* de nuevo y escribí *TODO* para verlos sin filtro de fecha.`
                 : `📂 No encontré ${what}${t ? ` sobre *${term}*` : ''} guardados en tu perfil.\n\n` +
                   `Podés cargarlos con *[2]* Cargar receta o *[3]* Cargar estudio, o mandame la foto o el PDF directo.`,
-              `📂 Ndajuhúi ${what}. Emombe'u *[2]* térã *[3]* rupive.`
+              `📂 Ndajuhúi ${what}. Emombe'u *[2]* térã *[3]* rupive.`, porElRango
+                ? `📂 Não encontrei ${what} ${range.label} no seu perfil.\n\n` +
+                  `Você tem ${totalAntesDelRango} salvo(s) em outras datas — me peça *[9]* de novo e digite *TUDO* para ver sem filtro de data.`
+                : `📂 Não encontrei ${what}${t ? ` sobre *${term}*` : ''} salvos no seu perfil.\n\n` +
+                  `Você pode adicioná-los com *[2]* Adicionar receita ou *[3]* Adicionar exame, ou me mande a foto ou o PDF direto.`, porElRango
+                ? `📂 I couldn't find ${what} ${range.label} in your profile.\n\n` +
+                  `You have ${totalAntesDelRango} saved on other dates — ask me for *[9]* again and type *EVERYTHING* to see them without a date filter.`
+                : `📂 I couldn't find ${what}${t ? ` about *${term}*` : ''} saved in your profile.\n\n` +
+                  `You can add them with *[2]* Add prescription or *[3]* Add test result, or send me the photo or PDF directly.`
             ),
           };
         }
@@ -2878,29 +3279,31 @@ export class BotStateMachine {
         const studies = rows.filter((s) => !isRx(s));
         const rxs = rows.filter(isRx);
         const listBlock = (arr: typeof rows) =>
-          arr.slice(0, 40).map((s, i) => `${i + 1}. ${s.title} — ${dateOf(s.studyDate, s.createdAt)}`).join('\n') +
-          (arr.length > 40 ? `\n… y ${arr.length - 40} más` : '');
+          T(arr.slice(0, 40).map((s, i) => `${i + 1}. ${s.title} — ${dateOf(s.studyDate, s.createdAt)}`).join('\n') +
+          (arr.length > 40 ? `\n… y ${arr.length - 40} más` : ''), arr.slice(0, 40).map((s, i) => `${i + 1}. ${s.title} — ${dateOf(s.studyDate, s.createdAt)}`).join('\n') +
+          (arr.length > 40 ? `\n… e mais ${arr.length - 40}` : ''), arr.slice(0, 40).map((s, i) => `${i + 1}. ${s.title} — ${dateOf(s.studyDate, s.createdAt)}`).join('\n') +
+          (arr.length > 40 ? `\n… and ${arr.length - 40} more` : ''));
         const header =
           notFoundNote +
           rangeNote +
-          `📥 *${tr('Tus documentos médicos', 'Nde documento')}*${t && !notFoundNote ? ` — _${term}_` : ''}\n\n` +
-          (studies.length && scope !== 'PRESCRIPTIONS' ? `🧪 *${tr('Estudios y evaluaciones', 'Estudio')} (${studies.length}):*\n${listBlock(studies)}\n\n` : '') +
-          (rxs.length && scope !== 'STUDIES' ? `📄 *${tr('Recetas', 'Receta')} (${rxs.length}):*\n${listBlock(rxs)}\n\n` : '');
+          `📥 *${tr('Tus documentos médicos', 'Nde documento', 'Seus documentos médicos', 'Your medical documents')}*${t && !notFoundNote ? ` — _${term}_` : ''}\n\n` +
+          (studies.length && scope !== 'PRESCRIPTIONS' ? `🧪 *${tr('Estudios y evaluaciones', 'Estudio', 'Exames e avaliações', 'Medical records and evaluations')} (${studies.length}):*\n${listBlock(studies)}\n\n` : '') +
+          (rxs.length && scope !== 'STUDIES' ? `📄 *${tr('Recetas', 'Receta', 'Receitas', 'Prescriptions')} (${rxs.length}):*\n${listBlock(rxs)}\n\n` : '');
 
         if (!loaded.length) {
           return {
             replyText:
               header +
-              tr('⚠️ No pude recuperar los archivos. Probá de nuevo en un rato o escribí a soporte.', '⚠️ Ndaikatúi.') +
-              (missing.length ? tr(`\n\n⚠️ _Faltan en el archivo: ${missing.join(', ')}._`, '') : ''),
+              tr('⚠️ No pude recuperar los archivos. Probá de nuevo en un rato o escribí a soporte.', '⚠️ Ndaikatúi.', '⚠️ Não consegui recuperar os arquivos. Tente de novo daqui a pouco ou fale com o suporte.', '⚠️ I couldn\'t retrieve the files. Try again in a while or contact support.') +
+              (missing.length ? tr(`\n\n⚠️ _Faltan en el archivo: ${missing.join(', ')}._`, '', `\n\n⚠️ _Faltam no arquivo: ${missing.join(', ')}._`, `\n\n⚠️ _Missing from the file: ${missing.join(', ')}._`) : ''),
           };
         }
 
         const missingNote = missing.length
-          ? tr(`\n\n⚠️ _No encontré el archivo de: ${missing.join(', ')}. Volvé a cargarlo si lo necesitás._`, '')
+          ? tr(`\n\n⚠️ _No encontré el archivo de: ${missing.join(', ')}. Volvé a cargarlo si lo necesitás._`, '', `\n\n⚠️ _Não encontrei o arquivo de: ${missing.join(', ')}. Envie de novo se precisar._`, `\n\n⚠️ _I couldn't find the file for: ${missing.join(', ')}. Upload it again if you need it._`)
           : '';
         const truncNote =
-          rows.length > DOC_MAX ? tr(`\n\n_Tenés ${rows.length}: te mando los ${DOC_MAX} más recientes. Acotá el rango de fechas para ver el resto._`, '') : '';
+          rows.length > DOC_MAX ? tr(`\n\n_Tenés ${rows.length}: te mando los ${DOC_MAX} más recientes. Acotá el rango de fechas para ver el resto._`, '', `\n\n_Você tem ${rows.length}: vou te mandar os ${DOC_MAX} mais recentes. Restrinja o intervalo de datas para ver o resto._`, `\n\n_You have ${rows.length}: I'm sending you the ${DOC_MAX} most recent. Narrow the date range to see the rest._`) : '';
 
         // Muchos archivos (o mucho peso) → ZIP por partes. Mandar 40 adjuntos sueltos
         // no llega entero: WhatsApp corta la tanda y la persona se queda sin saber
@@ -2919,7 +3322,11 @@ export class BotStateMachine {
                 `📦 *Son ${loaded.length} archivos (${mb(totalBytes)}) — te los mando comprimidos en ${parts.length} parte(s).*\n\n` +
                   parts.map((p, i) => `${i + 1}. ${p.filename} — ${p.contains.length} archivo(s), ${mb(p.buffer.length)}`).join('\n') +
                   `\n\n⬇️ _Van uno por mensaje acá abajo. Descargá **todas** las partes y abrí cada ZIP en tu teléfono._`,
-                `📦 ${loaded.length} archivo (${mb(totalBytes)}) — ${parts.length} parte.`
+                `📦 ${loaded.length} archivo (${mb(totalBytes)}) — ${parts.length} parte.`, `📦 *São ${loaded.length} arquivos (${mb(totalBytes)}) — vou te mandar compactados em ${parts.length} parte(s).*\n\n` +
+                  parts.map((p, i) => `${i + 1}. ${p.filename} — ${p.contains.length} arquivo(s), ${mb(p.buffer.length)}`).join('\n') +
+                  `\n\n⬇️ _Vão um por mensagem aqui embaixo. Baixe **todas** as partes e abra cada ZIP no seu celular._`, `📦 *That's ${loaded.length} files (${mb(totalBytes)}) — I'm sending them compressed in ${parts.length} part(s).*\n\n` +
+                  parts.map((p, i) => `${i + 1}. ${p.filename} — ${p.contains.length} file(s), ${mb(p.buffer.length)}`).join('\n') +
+                  `\n\n⬇️ _They're coming one per message below. Download **all** the parts and open each ZIP on your phone._`
               ) +
               truncNote +
               missingNote,
@@ -2945,7 +3352,11 @@ export class BotStateMachine {
             attachments.length === 1
               ? `⬇️ Te lo mando acá abajo. Tocalo para abrirlo o guardarlo en tu teléfono.`
               : `⬇️ Te mando los ${attachments.length} acá abajo, uno por mensaje. Tocá cada uno para abrirlo o guardarlo en tu teléfono.`,
-            `⬇️ Amondo ko'ápe.`
+            `⬇️ Amondo ko'ápe.`, attachments.length === 1
+              ? `⬇️ Vou te mandar aqui embaixo. Toque nele para abrir ou salvar no seu celular.`
+              : `⬇️ Vou te mandar os ${attachments.length} aqui embaixo, um por mensagem. Toque em cada um para abrir ou salvar no seu celular.`, attachments.length === 1
+              ? `⬇️ I'm sending it below. Tap it to open it or save it on your phone.`
+              : `⬇️ I'm sending the ${attachments.length} below, one per message. Tap each one to open it or save it on your phone.`
           ) +
           truncNote +
           missingNote;
@@ -3051,7 +3462,7 @@ export class BotStateMachine {
 
       /** Rango de fechas → texto para el encabezado del PDF. */
       const rangeSubtitle = (range: DateRange) =>
-        range.fromYmd || range.toYmd ? `Período: ${range.label}` : 'Período: todas las fechas';
+        T(range.fromYmd || range.toYmd ? `Período: ${range.label}` : 'Período: todas las fechas', range.fromYmd || range.toYmd ? `Período: ${range.label}` : 'Período: todas as datas', range.fromYmd || range.toYmd ? `Period: ${range.label}` : 'Period: all dates');
 
       /** Ejecuta la descarga elegida. */
       const runDownload = async (opt: DlOpt, range: DateRange): Promise<BotResponse> => {
@@ -3071,11 +3482,17 @@ export class BotStateMachine {
           });
           return {
             replyText:
-              `🏷️ *Tu Kit de Emergencia Bio-Pass*\n\n` +
+              T(`🏷️ *Tu Kit de Emergencia Bio-Pass*\n\n` +
               `🌐 *Tu enlace público:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n\n` +
               `⬇️ Te mando el PDF de stickers (3x3 cm) acá abajo.\n\n` +
-              `💡 _Imprimilo en papel Contact (vinilo adhesivo) resistente al agua y pegalo en tu celular, casco o billetera._`,
-            extraAttachments: asDoc(sticker.pdfBuffer, safeFileName(`Bio-Pass stickers ${userName}`, 60) + '.pdf', 'Kit de stickers 3x3 cm y QR'),
+              `💡 _Imprimilo en papel Contact (vinilo adhesivo) resistente al agua y pegalo en tu celular, casco o billetera._`, `🏷️ *Seu Kit de Emergência Bio-Pass*\n\n` +
+              `🌐 *Seu link público:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n\n` +
+              `⬇️ Estou te enviando o PDF de adesivos (3x3 cm) aqui embaixo.\n\n` +
+              `💡 _Imprima em papel Contact (vinil adesivo) resistente à água e cole no seu celular, capacete ou carteira._`, `🏷️ *Your Bio-Pass Emergency Kit*\n\n` +
+              `🌐 *Your public link:* ${config.publicEmergencyBaseUrl}/${user!.emergencyToken}\n\n` +
+              `⬇️ I'm sending you the sticker PDF (3x3 cm) below.\n\n` +
+              `💡 _Print it on waterproof adhesive vinyl (Contact paper) and stick it on your phone, helmet or wallet._`),
+            extraAttachments: asDoc(sticker.pdfBuffer, safeFileName(`Bio-Pass stickers ${userName}`, 60) + '.pdf', T('Kit de stickers 3x3 cm y QR', 'Kit de adesivos 3x3 cm e QR', 'Sticker kit 3x3 cm and QR')),
           };
         }
 
@@ -3086,13 +3503,17 @@ export class BotStateMachine {
           const sel = all.filter((m) => inRange(m.addedAt ? new Date(m.addedAt) : null, range));
           if (!sel.length) {
             return {
-              replyText: all.length
+              replyText: T(all.length
                 ? `💊 No tenés medicamentos cargados ${range.label}.\n\nTenés ${all.length} en total — pedí *[9]* → *[1]* y escribí *TODO* para bajar la lista completa.`
-                : `💊 Todavía no tenés medicación cargada.\n\nCargala con *[1]* del menú o mandame la foto de la caja o de la receta.`,
+                : `💊 Todavía no tenés medicación cargada.\n\nCargala con *[1]* del menú o mandame la foto de la caja o de la receta.`, all.length
+                ? `💊 Você não tem medicamentos cadastrados ${range.label}.\n\nVocê tem ${all.length} no total — peça *[9]* → *[1]* e escreva *TUDO* para baixar a lista completa.`
+                : `💊 Você ainda não tem medicação cadastrada.\n\nCadastre com *[1]* do menu ou me envie a foto da caixa ou da receita.`, all.length
+                ? `💊 You have no medications loaded ${range.label}.\n\nYou have ${all.length} in total — choose *[9]* → *[1]* and type *EVERYTHING* to download the full list.`
+                : `💊 You don't have any medication loaded yet.\n\nAdd it with *[1]* in the menu or send me a photo of the box or the prescription.`),
             };
           }
           const pdf = await buildReportPdf({
-            title: 'Medicación en curso',
+            title: T('Medicación en curso', 'Medicação em uso', 'Current medication'),
             userName,
             subtitle: rangeSubtitle(range),
             sections: [
@@ -3100,16 +3521,16 @@ export class BotStateMachine {
                 heading: `Medicamentos (${sel.length})`,
                 lines: sel.map((m) => {
                   const bits = [m.dose, m.frequency].filter(Boolean).join(' · ');
-                  const desde = m.since ? ` · desde ${m.since}` : '';
-                  const alta = m.addedAt ? ` · cargado el ${new Date(m.addedAt).toLocaleDateString('es-PY', { timeZone: config.timezone })}` : '';
+                  const desde = m.since ? T(` · desde ${m.since}`, ` · desde ${m.since}`, ` · since ${m.since}`) : '';
+                  const alta = T(m.addedAt ? ` · cargado el ${new Date(m.addedAt).toLocaleDateString('es-PY', { timeZone: config.timezone })}` : '', m.addedAt ? ` · cadastrado em ${new Date(m.addedAt).toLocaleDateString('pt-BR', { timeZone: config.timezone })}` : '', m.addedAt ? ` · added on ${new Date(m.addedAt).toLocaleDateString('en-GB', { timeZone: config.timezone })}` : '');
                   return `• ${m.name}${bits ? ` — ${bits}` : ''}${desde}${alta}`;
                 }),
               },
             ],
           });
           return {
-            replyText: `💊 *Tu medicación (${sel.length})* — ${range.label}\n\n⬇️ Te mando el PDF acá abajo.`,
-            extraAttachments: asDoc(pdf, safeFileName(`Bio-Pass medicacion ${userName}`, 60) + '.pdf', `Medicación — ${range.label}`),
+            replyText: T(`💊 *Tu medicación (${sel.length})* — ${range.label}\n\n⬇️ Te mando el PDF acá abajo.`, `💊 *Sua medicação (${sel.length})* — ${range.label}\n\n⬇️ Estou te enviando o PDF aqui embaixo.`, `💊 *Your medication (${sel.length})* — ${range.label}\n\n⬇️ I'm sending you the PDF below.`),
+            extraAttachments: asDoc(pdf, safeFileName(`Bio-Pass medicacion ${userName}`, 60) + '.pdf', T(`Medicación — ${range.label}`, `Medicação — ${range.label}`, `Medication — ${range.label}`)),
           };
         }
 
@@ -3132,25 +3553,29 @@ export class BotStateMachine {
           });
           if (!sel.length) {
             return {
-              replyText: appt
+              replyText: T(appt
                 ? `🩺 No tenés citas ${range.label}.\n\nAgendalas con *[6]* del menú.`
-                : `⏰ No tenés recordatorios vigentes ${range.label}.\n\nCargalos con *[5]* del menú.`,
+                : `⏰ No tenés recordatorios vigentes ${range.label}.\n\nCargalos con *[5]* del menú.`, appt
+                ? `🩺 Você não tem consultas ${range.label}.\n\nAgende com *[6]* do menu.`
+                : `⏰ Você não tem lembretes ativos ${range.label}.\n\nCadastre com *[5]* do menu.`, appt
+                ? `🩺 You have no appointments ${range.label}.\n\nSchedule them with *[6]* in the menu.`
+                : `⏰ You have no active reminders ${range.label}.\n\nAdd them with *[5]* in the menu.`),
             };
           }
           const fmtDay = (d: Date | null | undefined) => (d ? new Date(d).toLocaleDateString('es-PY', { timeZone: config.timezone }) : '—');
           const pdf = await buildReportPdf({
-            title: appt ? 'Citas y turnos médicos' : 'Recordatorios de medicación',
+            title: T(appt ? 'Citas y turnos médicos' : 'Recordatorios de medicación', appt ? 'Consultas médicas' : 'Lembretes de medicação', appt ? 'Medical appointments' : 'Medication reminders'),
             userName,
             subtitle: rangeSubtitle(range),
             sections: [
               {
-                heading: appt ? `Citas (${sel.length})` : `Recordatorios (${sel.length})`,
+                heading: appt ? T(`Citas (${sel.length})`, `Consultas (${sel.length})`, `Appointments (${sel.length})`) : T(`Recordatorios (${sel.length})`, `Lembretes (${sel.length})`, `Reminders (${sel.length})`),
                 lines: sel.map((r) => {
                   if (appt) {
                     const w = r.whenAt
                       ? new Date(r.whenAt).toLocaleString('es-PY', { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-                      : 'sin fecha';
-                    return `• ${r.medication} — ${w}${r.active ? '' : ' (cancelado/pausado)'}`;
+                      : T('sin fecha', 'sem data', 'no date');
+                    return `• ${r.medication} — ${w}${r.active ? '' : T(' (cancelado/pausado)', ' (cancelada/pausada)', ' (cancelled/paused)')}`;
                   }
                   const horas = (() => {
                     try {
@@ -3160,17 +3585,17 @@ export class BotStateMachine {
                       return '';
                     }
                   })();
-                  const horario = r.scheduleKind === 'INTERVAL' ? `cada ${r.intervalHours} h` : horas || 'sin horario';
-                  const vig = `desde ${fmtDay(r.startsAt || r.createdAt)} hasta ${r.endsAt ? fmtDay(r.endsAt) : 'sin fecha de fin'}`;
-                  return `• ${r.medication}${r.dose ? ` (${r.dose})` : ''} — ${horario} · ${vig}${r.active ? '' : ' (pausado)'}`;
+                  const horario = r.scheduleKind === 'INTERVAL' ? T(`cada ${r.intervalHours} h`, `a cada ${r.intervalHours} h`, `every ${r.intervalHours} h`) : horas || T('sin horario', 'sem horário', 'no schedule');
+                  const vig = T(`desde ${fmtDay(r.startsAt || r.createdAt)} hasta ${r.endsAt ? fmtDay(r.endsAt) : 'sin fecha de fin'}`, `de ${fmtDay(r.startsAt || r.createdAt)} até ${r.endsAt ? fmtDay(r.endsAt) : 'sem data de término'}`, `from ${fmtDay(r.startsAt || r.createdAt)} to ${r.endsAt ? fmtDay(r.endsAt) : 'no end date'}`);
+                  return `• ${r.medication}${r.dose ? ` (${r.dose})` : ''} — ${horario} · ${vig}${r.active ? '' : T(' (pausado)', ' (pausado)', ' (paused)')}`;
                 }),
               },
             ],
           });
-          const base = appt ? 'citas y turnos' : 'recordatorios';
+          const base = T(appt ? 'citas y turnos' : 'recordatorios', appt ? 'consultas' : 'lembretes', appt ? 'appointments' : 'reminders');
           return {
-            replyText: `${appt ? '🩺' : '⏰'} *${appt ? 'Tus citas' : 'Tus recordatorios'} (${sel.length})* — ${range.label}\n\n⬇️ Te mando el PDF acá abajo.`,
-            extraAttachments: asDoc(pdf, safeFileName(`Bio-Pass ${base} ${userName}`, 60) + '.pdf', `${appt ? 'Citas' : 'Recordatorios'} — ${range.label}`),
+            replyText: T(`${appt ? '🩺' : '⏰'} *${appt ? 'Tus citas' : 'Tus recordatorios'} (${sel.length})* — ${range.label}\n\n⬇️ Te mando el PDF acá abajo.`, `${appt ? '🩺' : '⏰'} *${appt ? 'Suas consultas' : 'Seus lembretes'} (${sel.length})* — ${range.label}\n\n⬇️ Estou te enviando o PDF aqui embaixo.`, `${appt ? '🩺' : '⏰'} *${appt ? 'Your appointments' : 'Your reminders'} (${sel.length})* — ${range.label}\n\n⬇️ I'm sending you the PDF below.`),
+            extraAttachments: asDoc(pdf, safeFileName(`Bio-Pass ${base} ${userName}`, 60) + '.pdf', `${appt ? T('Citas', 'Consultas', 'Appointments') : T('Recordatorios', 'Lembretes', 'Reminders')} — ${range.label}`),
           };
         }
 
@@ -3190,33 +3615,45 @@ export class BotStateMachine {
         const rows = await prisma.medicalStudy.findMany({ where: { userId: user!.id }, orderBy: { createdAt: 'asc' } });
         if (!rows.length) {
           await updateState('ACTIVE_MEMBER', { delDocs: null, delPick: null });
-          return { replyText: tr('📂 No tenés estudios ni recetas guardados para borrar.\n\n_Escribí *MENU* para ver las opciones._', '📂 Ndaipóri documento.') };
+          return { replyText: tr('📂 No tenés estudios ni recetas guardados para borrar.\n\n_Escribí *MENU* para ver las opciones._', '📂 Ndaipóri documento.', '📂 Você não tem exames nem receitas salvos para apagar.\n\n_Digite *MENU* para ver as opções._', '📂 You don\'t have any medical records or prescriptions saved to delete.\n\n_Type *MENU* to see the options._') };
         }
         const shown = rows.slice(0, 60);
         await updateState('ACTIVE_EDIT_DELDOC', { delDocs: shown.map((r) => r.id), delPick: null, rdraft: null });
         const fecha = (r: (typeof rows)[number]) => (r.studyDate || r.createdAt).toLocaleDateString('es-PY', { timeZone: config.timezone });
         return {
           replyText:
-            tr(`🗑️ *Borrar un estudio o una receta*\n\nEstos son tus documentos guardados:\n\n`, `🗑️ *Emboguete documento*\n\n`) +
+            T(tr(`🗑️ *Borrar un estudio o una receta*\n\nEstos son tus documentos guardados:\n\n`, `🗑️ *Emboguete documento*\n\n`, `🗑️ *Apagar um exame ou uma receita*\n\nEstes são seus documentos salvos:\n\n`, `🗑️ *Delete a medical record or a prescription*\n\nThese are your saved documents:\n\n`) +
             shown.map((r, i) => `*${i + 1}.* ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title} — ${fecha(r)}`).join('\n') +
             (rows.length > shown.length ? `\n… y ${rows.length - shown.length} más` : '') +
             tr(
               `\n\n👉 Respondé con el *número* del que querés borrar (o varios: _1, 3, 5_). *TODOS* borra todos.\n_Antes de borrar te pido confirmación. Escribí *SALIR* para cancelar._`,
-              `\n\n👉 Embohovái papapy reheve. *SALIR* rehejávo.`
-            ),
+              `\n\n👉 Embohovái papapy reheve. *SALIR* rehejávo.`, `\n\n👉 Responda com o *número* do que você quer apagar (ou vários: _1, 3, 5_). *TODOS* apaga todos.\n_Antes de apagar eu peço confirmação. Digite *SAIR* para cancelar._`, `\n\n👉 Reply with the *number* of the one you want to delete (or several: _1, 3, 5_). *ALL* deletes them all.\n_I'll ask for confirmation before deleting. Type *EXIT* to cancel._`
+            ), tr(`🗑️ *Borrar un estudio o una receta*\n\nEstos son tus documentos guardados:\n\n`, `🗑️ *Emboguete documento*\n\n`, `🗑️ *Apagar um exame ou uma receita*\n\nEstes são seus documentos salvos:\n\n`, `🗑️ *Delete a medical record or a prescription*\n\nThese are your saved documents:\n\n`) +
+            shown.map((r, i) => `*${i + 1}.* ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title} — ${fecha(r)}`).join('\n') +
+            (rows.length > shown.length ? `\n… e mais ${rows.length - shown.length}` : '') +
+            tr(
+              `\n\n👉 Respondé con el *número* del que querés borrar (o varios: _1, 3, 5_). *TODOS* borra todos.\n_Antes de borrar te pido confirmación. Escribí *SALIR* para cancelar._`,
+              `\n\n👉 Embohovái papapy reheve. *SALIR* rehejávo.`, `\n\n👉 Responda com o *número* do que você quer apagar (ou vários: _1, 3, 5_). *TODOS* apaga todos.\n_Antes de apagar eu peço confirmação. Digite *SAIR* para cancelar._`, `\n\n👉 Reply with the *number* of the one you want to delete (or several: _1, 3, 5_). *ALL* deletes them all.\n_I'll ask for confirmation before deleting. Type *EXIT* to cancel._`
+            ), tr(`🗑️ *Borrar un estudio o una receta*\n\nEstos son tus documentos guardados:\n\n`, `🗑️ *Emboguete documento*\n\n`, `🗑️ *Apagar um exame ou uma receita*\n\nEstes são seus documentos salvos:\n\n`, `🗑️ *Delete a medical record or a prescription*\n\nThese are your saved documents:\n\n`) +
+            shown.map((r, i) => `*${i + 1}.* ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title} — ${fecha(r)}`).join('\n') +
+            (rows.length > shown.length ? `\n… and ${rows.length - shown.length} more` : '') +
+            tr(
+              `\n\n👉 Respondé con el *número* del que querés borrar (o varios: _1, 3, 5_). *TODOS* borra todos.\n_Antes de borrar te pido confirmación. Escribí *SALIR* para cancelar._`,
+              `\n\n👉 Embohovái papapy reheve. *SALIR* rehejávo.`, `\n\n👉 Responda com o *número* do que você quer apagar (ou vários: _1, 3, 5_). *TODOS* apaga todos.\n_Antes de apagar eu peço confirmação. Digite *SAIR* para cancelar._`, `\n\n👉 Reply with the *number* of the one you want to delete (or several: _1, 3, 5_). *ALL* deletes them all.\n_I'll ask for confirmation before deleting. Type *EXIT* to cancel._`
+            )),
         };
       };
       const startDeleteMeds = async (): Promise<BotResponse> => {
         if (!meds.length) {
           await updateState('ACTIVE_MEMBER', {});
-          return { replyText: tr('💊 No tenés medicamentos cargados en tu lista.\n\n_Escribí *MENU* para ver las opciones._', '💊 Ndaipóri pohã.') };
+          return { replyText: tr('💊 No tenés medicamentos cargados en tu lista.\n\n_Escribí *MENU* para ver las opciones._', '💊 Ndaipóri pohã.', '💊 Você não tem medicamentos cadastrados na sua lista.\n\n_Digite *MENU* para ver as opções._', '💊 You don\'t have any medications on your list.\n\n_Type *MENU* to see the options._') };
         }
         await updateState('ACTIVE_EDIT_DELMED', { rdraft: null });
         return {
           replyText:
-            tr(`💊 *Quitar un medicamento de tu lista*\n\n`, `💊 *Eipe'a pohã*\n\n`) +
+            tr(`💊 *Quitar un medicamento de tu lista*\n\n`, `💊 *Eipe'a pohã*\n\n`, `💊 *Tirar um medicamento da sua lista*\n\n`, `💊 *Remove a medication from your list*\n\n`) +
             meds.map((m, i) => `*${i + 1}.* ${m.name}${m.dose ? ` — ${m.dose}` : ''}${m.frequency ? ` · ${m.frequency}` : ''}`).join('\n') +
-            tr(`\n\n👉 Respondé con el *número* (o varios: _1, 3_) o el nombre del que ya no tomás.\n_Escribí *SALIR* para cancelar._`, `\n\n👉 Embohovái papapy reheve.`),
+            tr(`\n\n👉 Respondé con el *número* (o varios: _1, 3_) o el nombre del que ya no tomás.\n_Escribí *SALIR* para cancelar._`, `\n\n👉 Embohovái papapy reheve.`, `\n\n👉 Responda com o *número* (ou vários: _1, 3_) ou o nome do que você não toma mais.\n_Digite *SAIR* para cancelar._`, `\n\n👉 Reply with the *number* (or several: _1, 3_) or the name of the one you no longer take.\n_Type *EXIT* to cancel._`),
         };
       };
       /** Números elegidos de una lista ("2", "1, 3 y 5", "todos"). */
@@ -3241,7 +3678,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               `👥 El contacto de emergencia no se puede dejar vacío: es a quien se avisa si escanean tu QR.\n\n👉 Mandame el *nombre y teléfono* del nuevo contacto y reemplazo el actual.\n_Ejemplo: "María López 0981123456"_\n\n_Escribí *SALIR* para cancelar._`,
-              `👥 Emondo téra ha teléfono pyahu.`
+              `👥 Emondo téra ha teléfono pyahu.`, `👥 O contato de emergência não pode ficar vazio: é quem é avisado se escanearem seu QR.\n\n👉 Me mande o *nome e telefone* do novo contato e eu substituo o atual.\n_Exemplo: "María López 0981123456"_\n\n_Digite *SAIR* para cancelar._`, `👥 The emergency contact can't be left empty: it's who gets notified if someone scans your QR.\n\n👉 Send me the *name and phone number* of the new contact and I'll replace the current one.\n_Example: "María López 0981123456"_\n\n_Type *EXIT* to cancel._`
             ),
           };
         }
@@ -3306,7 +3743,7 @@ export class BotStateMachine {
         hardPending
           ? `\n\n_${tr(
               `(Tenés algo a medias: ${lowerFirst(pendingStepLabel(subMode, lang))}. Respondé para seguir, o escribí *CANCELAR* para dejarlo.)`,
-              `(Oĩ mba'e rejapo mbyte: ${lowerFirst(pendingStepLabel(subMode, lang))}. Ehai *CANCELAR* rehejávo.)`
+              `(Oĩ mba'e rejapo mbyte: ${lowerFirst(pendingStepLabel(subMode, lang))}. Ehai *CANCELAR* rehejávo.)`, `(Você tem algo pela metade: ${lowerFirst(pendingStepLabel(subMode, lang))}. Responda para continuar, ou digite *CANCELAR* para deixar para lá.)`, `(You have something unfinished: ${lowerFirst(pendingStepLabel(subMode, lang))}. Reply to continue, or type *CANCEL* to drop it.)`
             )}_`
           : '';
       const leaveSoftMode = async () => {
@@ -3334,13 +3771,13 @@ export class BotStateMachine {
           const rest = pd.kind === 'APPOINTMENT' ? await listAppointments() : pd.kind === 'MED' ? await listMedReminders() : await listForUser();
           return {
             replyText:
-              `🗑️ ${count ? tr(`Listo, borré ${pd.label}.`, `Oĩma, aipe'a ${pd.label}.`) : tr('Ya no estaba guardado.', 'Ndaipóri.')}\n\n` +
-              (rest.length ? `⏰ *${tr('Te quedan', 'Opyta')}:*\n${MedicationReminderService.format(rest)}` : tr('_No te quedan recordatorios ni turnos._', "_Ndaipóri momandu'a._")),
+              `🗑️ ${count ? tr(`Listo, borré ${pd.label}.`, `Oĩma, aipe'a ${pd.label}.`, `Pronto, apaguei ${pd.label}.`, `Done, I deleted ${pd.label}.`) : tr('Ya no estaba guardado.', 'Ndaipóri.', 'Já não estava salvo.', 'It was no longer saved.')}\n\n` +
+              (rest.length ? `⏰ *${tr('Te quedan', 'Opyta', 'Você ainda tem', 'You still have')}:*\n${MedicationReminderService.format(rest)}` : tr('_No te quedan recordatorios ni turnos._', "_Ndaipóri momandu'a._", '_Você não tem mais lembretes nem consultas._', '_You have no reminders or appointments left._')),
           };
         }
         await updateState('ACTIVE_MEMBER', { pendingDelete: null });
         if (!pd?.ids?.length || isNegative(cleanText) || isAck(cleanText)) {
-          return { replyText: tr('👍 No borré nada.', "👍 Nda'ipe'ái mba'eve.") };
+          return { replyText: tr('👍 No borré nada.', "👍 Nda'ipe'ái mba'eve.", '👍 Não apaguei nada.', '👍 I didn\'t delete anything.') };
         }
         // Otra cosa → se procesa como mensaje nuevo desde el menú.
         return BotStateMachine.handleMessage({ ...msg, routed: false });
@@ -3354,7 +3791,7 @@ export class BotStateMachine {
       const DOC_TZ = 'America/Asuncion';
       const docDraft = (): any => getTempData().docdraft || {};
       const dayKeyLabel = (key: string): string =>
-        new Date(`${key}T12:00:00-03:00`).toLocaleDateString('es-PY', { timeZone: DOC_TZ, weekday: 'long', day: '2-digit', month: '2-digit' });
+        new Date(`${key}T12:00:00-03:00`).toLocaleDateString(localeFor(currentLang()), { timeZone: DOC_TZ, weekday: 'long', day: '2-digit', month: '2-digit' });
       const nextDaysWithSlots = async (doctor: any, count = 8): Promise<string[]> => {
         const out: string[] = [];
         const base = new Date();
@@ -3367,33 +3804,33 @@ export class BotStateMachine {
       };
       const showSlots = async (doctorId: string, dateKey: string): Promise<BotResponse> => {
         const doctor: any = await prisma.doctor.findUnique({ where: { id: doctorId } });
-        if (!doctor) { await leaveSoftMode(); return { replyText: tr('Ese doctor ya no está disponible. Escribí *MENU*.', 'Ndaipóri. Ehai *MENU*.') }; }
+        if (!doctor) { await leaveSoftMode(); return { replyText: tr('Ese doctor ya no está disponible. Escribí *MENU*.', 'Ndaipóri. Ehai *MENU*.', 'Esse médico não está mais disponível. Digite *MENU*.', 'That doctor is no longer available. Type *MENU*.') }; }
         const slots = await DoctorService.freeSlots(doctor, dateKey);
         if (!slots.length) return showDays(doctorId);
         await updateState('ACTIVE_DOC_SLOT', { docdraft: { ...docDraft(), doctorId, dateKey, slots } });
-        return { replyText: `📅 *${dayKeyLabel(dateKey)}*\n\n🕒 *Elegí la hora:*\n\n${slots.map((s, i) => `*${i + 1}.* 🕒 ${s}`).join('   ')}\n\n_Respondé con el número, o *CANCELAR*._` };
+        return { replyText: T(`📅 *${dayKeyLabel(dateKey)}*\n\n🕒 *Elegí la hora:*\n\n${slots.map((s, i) => `*${i + 1}.* 🕒 ${s}`).join('   ')}\n\n_Respondé con el número, o *CANCELAR*._`, `📅 *${dayKeyLabel(dateKey)}*\n\n🕒 *Escolha o horário:*\n\n${slots.map((s, i) => `*${i + 1}.* 🕒 ${s}`).join('   ')}\n\n_Responda com o número, ou *CANCELAR*._`, `📅 *${dayKeyLabel(dateKey)}*\n\n🕒 *Choose a time:*\n\n${slots.map((s, i) => `*${i + 1}.* 🕒 ${s}`).join('   ')}\n\n_Reply with the number, or *CANCEL*._`) };
       };
       const showDays = async (doctorId: string, fresh = false): Promise<BotResponse> => {
         const doctor: any = await prisma.doctor.findUnique({ where: { id: doctorId } });
-        if (!doctor || !doctor.active) { await leaveSoftMode(); return { replyText: tr('Ese doctor ya no está disponible. Escribí *MENU*.', 'Ndaipóri. Ehai *MENU*.') }; }
+        if (!doctor || !doctor.active) { await leaveSoftMode(); return { replyText: tr('Ese doctor ya no está disponible. Escribí *MENU*.', 'Ndaipóri. Ehai *MENU*.', 'Esse médico não está mais disponível. Digite *MENU*.', 'That doctor is no longer available. Type *MENU*.') }; }
         const days = await nextDaysWithSlots(doctor);
-        if (!days.length) { await leaveSoftMode(); return { replyText: tr(`🩺 *${doctor.fullName}* no tiene horarios libres en los próximos días. Escribí *MENU*.`, '🩺 Ndaipóri hóra. Ehai *MENU*.') }; }
+        if (!days.length) { await leaveSoftMode(); return { replyText: tr(`🩺 *${doctor.fullName}* no tiene horarios libres en los próximos días. Escribí *MENU*.`, '🩺 Ndaipóri hóra. Ehai *MENU*.', `🩺 *${doctor.fullName}* não tem horários livres nos próximos dias. Digite *MENU*.`, `🩺 *${doctor.fullName}* has no available times in the coming days. Type *MENU*.`) }; }
         await updateState('ACTIVE_DOC_DAY', { docdraft: { ...(fresh ? {} : docDraft()), doctorId, dayKeys: days } });
         const head = `🩺 *${doctor.fullName}*\n💵 ${DoctorService.formatMoney(doctor.consultationCost, doctor.currency)}\n\n`;
-        return { replyText: `${head}📅 *¿Qué día querés el turno?*\n\n${days.map((k, i) => `*${i + 1}.* 📅 ${dayKeyLabel(k)}`).join('\n')}\n\n_Respondé con el número, o *CANCELAR*._` };
+        return { replyText: T(`${head}📅 *¿Qué día querés el turno?*\n\n${days.map((k, i) => `*${i + 1}.* 📅 ${dayKeyLabel(k)}`).join('\n')}\n\n_Respondé con el número, o *CANCELAR*._`, `${head}📅 *Que dia você quer a consulta?*\n\n${days.map((k, i) => `*${i + 1}.* 📅 ${dayKeyLabel(k)}`).join('\n')}\n\n_Responda com o número, ou *CANCELAR*._`, `${head}📅 *What day would you like the appointment?*\n\n${days.map((k, i) => `*${i + 1}.* 📅 ${dayKeyLabel(k)}`).join('\n')}\n\n_Reply with the number, or *CANCEL*._`) };
       };
       const startBooking = async (root: string | null): Promise<BotResponse> => {
         const docs = await DoctorService.findBySpecialty(root);
         if (!docs.length) {
           await leaveSoftMode();
-          return { replyText: tr(root ? '🩺 Por ahora no tengo doctores de esa especialidad. Escribí *MENU* para ver otras opciones.' : '🩺 Todavía no hay doctores disponibles para reservar. Escribí *MENU*.', '🩺 Ndaipóri doctor. Ehai *MENU*.') };
+          return { replyText: tr(root ? '🩺 Por ahora no tengo doctores de esa especialidad. Escribí *MENU* para ver otras opciones.' : '🩺 Todavía no hay doctores disponibles para reservar. Escribí *MENU*.', '🩺 Ndaipóri doctor. Ehai *MENU*.', root ? '🩺 Por enquanto não tenho médicos dessa especialidade. Digite *MENU* para ver outras opções.' : '🩺 Ainda não há médicos disponíveis para agendar. Digite *MENU*.', root ? '🩺 I don\'t have any doctors in that specialty for now. Type *MENU* to see other options.' : '🩺 There are no doctors available to book yet. Type *MENU*.') };
         }
         if (docs.length === 1) return showDays(docs[0].id, true);
         await updateState('ACTIVE_DOC_PICK', { docdraft: { root, doctorIds: docs.map((d) => d.id) } });
         const lines = docs
           .map((d, i) => `*${i + 1}.* 🩺 *${d.fullName}*\n      ${DoctorService.parseSpecialties(d.specialties).join(', ') || '—'}\n      💵 ${DoctorService.formatMoney(d.consultationCost, d.currency)} · 🕒 ${DoctorService.formatSchedule(d.schedule)}`)
           .join('\n\n');
-        return { replyText: `🩺 *Elegí un profesional:*\n\n${lines}\n\n_Respondé con el número, o *CANCELAR*._` };
+        return { replyText: T(`🩺 *Elegí un profesional:*\n\n${lines}\n\n_Respondé con el número, o *CANCELAR*._`, `🩺 *Escolha um profissional:*\n\n${lines}\n\n_Responda com o número, ou *CANCELAR*._`, `🩺 *Choose a professional:*\n\n${lines}\n\n_Reply with the number, or *CANCEL*._`) };
       };
 
       if (subMode === 'ACTIVE_DOC_PICK' || subMode === 'ACTIVE_DOC_DAY' || subMode === 'ACTIVE_DOC_SLOT' || subMode === 'ACTIVE_DOC_CONFIRM') {
@@ -3401,41 +3838,41 @@ export class BotStateMachine {
         const clean = cleanText.trim();
         if (/^(cancelar|salir|menu|men[uú]|0|volver|listo)$/i.test(norm(clean))) {
           await updateState('ACTIVE_MEMBER', { docdraft: null });
-          return { replyText: tr('👍 Listo, cancelé la reserva.', '👍 Oĩma.') };
+          return { replyText: tr('👍 Listo, cancelé la reserva.', '👍 Oĩma.', '👍 Pronto, cancelei a reserva.', '👍 Done, I canceled the booking.') };
         }
         const n = parseInt(clean, 10);
         if (subMode === 'ACTIVE_DOC_PICK') {
           const ids: string[] = dd.doctorIds || [];
-          if (!(n >= 1 && n <= ids.length)) return { replyText: tr('Respondé con el *número* del doctor de la lista (o *CANCELAR*).', 'Ehai papapy.') };
+          if (!(n >= 1 && n <= ids.length)) return { replyText: tr('Respondé con el *número* del doctor de la lista (o *CANCELAR*).', 'Ehai papapy.', 'Responda com o *número* do médico da lista (ou *CANCELAR*).', 'Reply with the doctor\'s *number* from the list (or *CANCEL*).') };
           return showDays(ids[n - 1]);
         }
         if (subMode === 'ACTIVE_DOC_DAY') {
           const keys: string[] = dd.dayKeys || [];
-          if (!(n >= 1 && n <= keys.length)) return { replyText: tr('Respondé con el *número* del día (o *CANCELAR*).', 'Ehai papapy.') };
+          if (!(n >= 1 && n <= keys.length)) return { replyText: tr('Respondé con el *número* del día (o *CANCELAR*).', 'Ehai papapy.', 'Responda com o *número* do dia (ou *CANCELAR*).', 'Reply with the *number* of the day (or *CANCEL*).') };
           return showSlots(dd.doctorId, keys[n - 1]);
         }
         if (subMode === 'ACTIVE_DOC_SLOT') {
           const slots: string[] = dd.slots || [];
-          if (!(n >= 1 && n <= slots.length)) return { replyText: tr('Respondé con el *número* del horario (o *CANCELAR*).', 'Ehai papapy.') };
+          if (!(n >= 1 && n <= slots.length)) return { replyText: tr('Respondé con el *número* del horario (o *CANCELAR*).', 'Ehai papapy.', 'Responda com o *número* do horário (ou *CANCELAR*).', 'Reply with the *number* of the time slot (or *CANCEL*).') };
           const hhmm = slots[n - 1];
           const whenAt = MedicationReminderService.localDateTime(dd.dateKey, hhmm);
           const doctor: any = await prisma.doctor.findUnique({ where: { id: dd.doctorId } });
           await updateState('ACTIVE_DOC_CONFIRM', { docdraft: { ...dd, hhmm, whenIso: whenAt?.toISOString() } });
           const pays = doctor?.consultationCost && doctor.consultationCost > 0;
           const payNote = pays
-            ? tr(`\n\n💵 La consulta cuesta *${DoctorService.formatMoney(doctor.consultationCost, doctor.currency)}*. Al confirmar te paso cómo pagar — la reserva queda firme cuando entra el pago.`, '')
+            ? tr(`\n\n💵 La consulta cuesta *${DoctorService.formatMoney(doctor.consultationCost, doctor.currency)}*. Al confirmar te paso cómo pagar — la reserva queda firme cuando entra el pago.`, '', `\n\n💵 A consulta custa *${DoctorService.formatMoney(doctor.consultationCost, doctor.currency)}*. Ao confirmar eu te passo como pagar — a reserva fica garantida quando o pagamento entrar.`, `\n\n💵 The appointment costs *${DoctorService.formatMoney(doctor.consultationCost, doctor.currency)}*. Once you confirm, I'll tell you how to pay — the booking is secured once the payment comes through.`)
             : '';
-          return { replyText: `📋 *Confirmá tu reserva:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Sí, reservar   *[2]* No` };
+          return { replyText: T(`📋 *Confirmá tu reserva:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Sí, reservar   *[2]* No`, `📋 *Confirme sua reserva:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Sim, reservar   *[2]* Não`, `📋 *Confirm your booking:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Yes, book   *[2]* No`) };
         }
         // ACTIVE_DOC_CONFIRM
         if (!/^(1|si|sí|dale|confirmar|ok|reservar)$/i.test(norm(clean))) {
           await updateState('ACTIVE_MEMBER', { docdraft: null });
-          return { replyText: tr('👍 Listo, no reservé nada.', '👍 Oĩma.') };
+          return { replyText: tr('👍 Listo, no reservé nada.', '👍 Oĩma.', '👍 Pronto, não agendei nada.', '👍 Done, I didn\'t book anything.') };
         }
         const whenAt = dd.whenIso ? new Date(dd.whenIso) : MedicationReminderService.localDateTime(dd.dateKey, dd.hhmm);
         if (!whenAt || isNaN(whenAt.getTime())) {
           await updateState('ACTIVE_MEMBER', { docdraft: null });
-          return { replyText: tr('Hubo un problema con la fecha. Probá de nuevo desde *MENU*.', 'Oĩ problema. Ehai *MENU*.') };
+          return { replyText: tr('Hubo un problema con la fecha. Probá de nuevo desde *MENU*.', 'Oĩ problema. Ehai *MENU*.', 'Houve um problema com a data. Tente de novo pelo *MENU*.', 'There was a problem with the date. Try again from *MENU*.') };
         }
         const res = await AppointmentService.book({
           doctorId: dd.doctorId, userId: user.id, patientName: user.fullName || 'Paciente', patientPhone: user.phoneNumber, whenAt, source: 'BOT',
@@ -3443,17 +3880,17 @@ export class BotStateMachine {
         await updateState('ACTIVE_MEMBER', { docdraft: null });
         if ('error' in res) return { replyText: `⚠️ ${res.error}` };
         const doctor: any = await prisma.doctor.findUnique({ where: { id: dd.doctorId } });
-        const whenLabel = `${dayKeyLabel(dd.dateKey)} a las ${dd.hhmm}`;
+        const whenLabel = T(`${dayKeyLabel(dd.dateKey)} a las ${dd.hhmm}`, `${dayKeyLabel(dd.dateKey)} às ${dd.hhmm}`, `${dayKeyLabel(dd.dateKey)} at ${dd.hhmm}`);
         if (res.needsPayment && res.payText) {
-          return { replyText: `🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}.\n\n⚠️ *Queda confirmada cuando pagues la consulta:*\n\n${res.payText}` };
+          return { replyText: T(`🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}.\n\n⚠️ *Queda confirmada cuando pagues la consulta:*\n\n${res.payText}`, `🩺 *Reserva criada* com *${doctor?.fullName}* para ${whenLabel}.\n\n⚠️ *Ela fica confirmada quando você pagar a consulta:*\n\n${res.payText}`, `🩺 *Booking created* with *${doctor?.fullName}* for ${whenLabel}.\n\n⚠️ *It will be confirmed once you pay for the consultation:*\n\n${res.payText}`) };
         }
-        return { replyText: `✅ *Turno confirmado* con *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 Te voy a recordar antes de la cita. Ya avisé al doctor.` };
+        return { replyText: T(`✅ *Turno confirmado* con *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 Te voy a recordar antes de la cita. Ya avisé al doctor.`, `✅ *Consulta confirmada* com *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 Vou te lembrar antes da consulta. Já avisei o médico.`, `✅ *Appointment confirmed* with *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 I'll remind you before the appointment. I've already notified the doctor.`) };
       }
 
       // Saludo suelto ("hola", "buenas tardes"): sin IA. Con algo a medias, se lo
       // recuerda; si no, menú.
       if (!msg.mediaBuffer && isSmallTalk(cleanText) && !/graci|aguyj/.test(norm(cleanText)) && !['ACTIVE_REMIND_CONFIRM', 'ACTIVE_RX_CONFIRM'].includes(subMode)) {
-        if (hardPending) return { replyText: `👋 ${tr('¡Hola!', "Mba'éichapa!")}` + pendingNote() };
+        if (hardPending) return { replyText: `👋 ${tr('¡Hola!', "Mba'éichapa!", 'Olá!', 'Hi!')}` + pendingNote() };
         await leaveSoftMode();
         return { replyText: activeMenu() };
       }
@@ -3462,8 +3899,8 @@ export class BotStateMachine {
       if (!msg.mediaBuffer && subMode !== 'ACTIVE_REMIND_CONFIRM' && subMode !== 'ACTIVE_RX_CONFIRM' && /graci|aguyj/.test(norm(cleanText)) && isAck(cleanText)) {
         return {
           replyText:
-            tr('¡De nada! 🙂', "Ndaipóri mba'eve! 🙂") +
-            (hardPending ? pendingNote() : `\n_${tr('Cualquier cosa, escribime o mandame un audio.', 'Ehai chéve rehejávo.')}_`),
+            tr('¡De nada! 🙂', "Ndaipóri mba'eve! 🙂", 'De nada! 🙂', 'You\'re welcome! 🙂') +
+            (hardPending ? pendingNote() : `\n_${tr('Cualquier cosa, escribime o mandame un audio.', 'Ehai chéve rehejávo.', 'Qualquer coisa, me escreva ou mande um áudio.', 'If you need anything, text me or send a voice note.')}_`),
         };
       }
 
@@ -3498,7 +3935,7 @@ export class BotStateMachine {
       // "¿Cómo funciona la reserva de turno?" → EXPLICAR (no iniciar el flujo pidiendo fecha/hora).
       if (!hardPending && !msg.mediaBuffer && cleanText && wantsHowToReserve(norm(cleanText))) {
         await leaveSoftMode();
-        return { replyText: COMO_RESERVAR_TEXT };
+        return { replyText: comoReservarText() };
       }
 
       // "¿Qué especialidades hay?" / "pasame los doctores" → listar el catálogo (antes de la IA).
@@ -3602,7 +4039,7 @@ export class BotStateMachine {
                 return { replyText: (await MedicationReminderService.medicationOverviewText(user.id, namedMed.medication)) + pendingNote() };
               }
               if (!ctxRows.length) {
-                return { replyText: tr('_No tenés medicamentos con horario ni citas guardadas. Decime qué querés agendar._', "_Ndaipóri momandu'a._") + pendingNote() };
+                return { replyText: tr('_No tenés medicamentos con horario ni citas guardadas. Decime qué querés agendar._', "_Ndaipóri momandu'a._", '_Você não tem medicamentos com horário nem consultas salvas. Me diga o que quer agendar._', '_You don\'t have any scheduled medications or saved appointments. Tell me what you want to schedule._') + pendingNote() };
               }
               // Lista numerada (la misma numeración que usan "borrar N" y la IA) +
               // el detalle de medicación y de citas.
@@ -3610,10 +4047,10 @@ export class BotStateMachine {
               const hasAppts = ctxRows.some((r) => r.kind === 'APPOINTMENT');
               return {
                 replyText:
-                  `⏰ *${tr('Todo lo que tenés registrado', "Nde momandu'a")}:*\n\n${MedicationReminderService.format(ctxRows)}` +
+                  `⏰ *${tr('Todo lo que tenés registrado', "Nde momandu'a", 'Tudo o que você tem registrado', 'Everything you have on record')}:*\n\n${MedicationReminderService.format(ctxRows)}` +
                   (hasMeds ? `\n\n———\n${await MedicationReminderService.medicationOverviewText(user.id, null, { onlyNext: true })}` : '') +
                   (hasAppts ? `\n\n———\n${await MedicationReminderService.upcomingAppointmentsText(user.id)}` : '') +
-                  `\n\n_${tr('Para borrar uno decime cuál (ej: "borrá el 2"). Para agregar, dictámelo.', 'Ehai "borrar N" rehe\'ávo.')}_` +
+                  `\n\n_${tr('Para borrar uno decime cuál (ej: "borrá el 2"). Para agregar, dictámelo.', 'Ehai "borrar N" rehe\'ávo.', 'Para apagar um, me diga qual (ex: "apaga o 2"). Para adicionar, é só ditar.', 'To delete one, tell me which (e.g. "delete number 2"). To add one, just dictate it.')}_` +
                   pendingNote(),
               };
             }
@@ -3639,11 +4076,11 @@ export class BotStateMachine {
                   if (removed.length) await persistMeds(newMeds);
                   const label = hits.map((h) => `*${h.medication}*`).join(', ');
                   await updateState('ACTIVE_CONFIRM_DELETE', { pendingDelete: { ids: hits.map((h) => h.id), label, kind: 'MED' }, rdraft: null });
-                  return { replyText: `💊 ${tr(`Anotado que ya no tomás ${label}.`, `Oñeanota.`)}
+                  return { replyText: `💊 ${tr(`Anotado que ya no tomás ${label}.`, `Oñeanota.`, `Anotado que você não toma mais ${label}.`, `Noted that you no longer take ${label}.`)}
 
-🗑️ ${tr('¿Borro también su recordatorio para que no te avise más?', "¿Aipe'a avei momandu'a?")}
+🗑️ ${tr('¿Borro también su recordatorio para que no te avise más?', "¿Aipe'a avei momandu'a?", 'Apago também o lembrete dele para não te avisar mais?', 'Should I also delete its reminder so it stops notifying you?')}
 
-*[1]* ${tr('Sí, borrar', 'Heẽ')}   *[2]* ${tr('No', 'Nahániri')}` };
+*[1]* ${tr('Sí, borrar', 'Heẽ', 'Sim, apagar', 'Yes, delete')}   *[2]* ${tr('No', 'Nahániri', 'Não', 'No')}` };
                 }
               }
               if (hardPending) break; // el sub-flujo guiado ya contesta consultas sin perder el borrador
@@ -3674,11 +4111,11 @@ export class BotStateMachine {
               if (!d.whenAt && d.whenPendingDate) {
                 await updateState('ACTIVE_REMIND_WHEN', { rdraft: d, _timeoutPromptShown: false });
                 const [, mo, dd] = d.whenPendingDate.split('-');
-                return { replyText: `🩺 *${d.medication}*\n📅 ${tr(`Anotado el *${dd}/${mo}*. ¿A qué hora es?`, `*${dd}/${mo}*. Mba'e aravópa?`)} _(ej: "14:30", "3 de la tarde")_` };
+                return { replyText: `🩺 *${d.medication}*\n📅 ${tr(`Anotado el *${dd}/${mo}*. ¿A qué hora es?`, `*${dd}/${mo}*. Mba'e aravópa?`, `Anotado o dia *${dd}/${mo}*. A que horas é?`, `Got it, *${dd}/${mo}*. What time is it?`)} _(ej: "14:30", "3 de la tarde")_` };
               }
               const res = await advanceRemind(d);
               return pastWarning
-                ? { ...res, replyText: tr('⚠️ Esa fecha y hora ya pasó.\n\n', '⚠️ Upe ára ohasáma.\n\n') + res.replyText }
+                ? { ...res, replyText: tr('⚠️ Esa fecha y hora ya pasó.\n\n', '⚠️ Upe ára ohasáma.\n\n', '⚠️ Essa data e hora já passaram.\n\n', '⚠️ That date and time has already passed.\n\n') + res.replyText }
                 : res;
             }
             case 'CREATE_MED_REMINDER': {
@@ -3704,12 +4141,12 @@ export class BotStateMachine {
               const tg = it.target;
               const verb =
                 it.intent === 'DELETE_REMINDER'
-                  ? tr('borrar', "mbogue")
+                  ? tr('borrar', "mbogue", 'apagar', 'delete')
                   : it.intent === 'PAUSE_REMINDER'
-                    ? tr('pausar', 'mopyta')
+                    ? tr('pausar', 'mopyta', 'pausar', 'pause')
                     : it.intent === 'RESUME_REMINDER'
-                      ? tr('reactivar', 'myendy jey')
-                      : tr('cambiar', 'moambue');
+                      ? tr('reactivar', 'myendy jey', 'reativar', 'reactivate')
+                      : tr('cambiar', 'moambue', 'alterar', 'change');
               const cmd = it.intent === 'DELETE_REMINDER' ? 'borrar' : it.intent === 'PAUSE_REMINDER' ? 'pausar' : it.intent === 'RESUME_REMINDER' ? 'activar' : 'editar';
               let picked = ctxRows;
               if (tg.scope === 'MEDS') picked = ctxRows.filter((r) => r.kind !== 'APPOINTMENT');
@@ -3732,15 +4169,15 @@ export class BotStateMachine {
                 await updateState(listHome, { rdraft: null });
                 return {
                   replyText: ctxRows.length
-                    ? `${tr(`😕 No encontré cuál querés ${verb}. Estos son los que tenés:`, '😕 Ndajuhúi. Kóva nde momandu\'a:')}\n\n${MedicationReminderService.format(ctxRows)}\n\n_${tr(`Escribí "${cmd} N" con el número.`, `Ehai "${cmd} N".`)}_`
-                    : tr('No tenés recordatorios ni turnos guardados.', "Ndaipóri momandu'a."),
+                    ? `${tr(`😕 No encontré cuál querés ${verb}. Estos son los que tenés:`, '😕 Ndajuhúi. Kóva nde momandu\'a:', `😕 Não encontrei qual você quer ${verb}. Estes são os que você tem:`, `😕 I couldn't find which one you want to ${verb}. Here are the ones you have:`)}\n\n${MedicationReminderService.format(ctxRows)}\n\n_${tr(`Escribí "${cmd} N" con el número.`, `Ehai "${cmd} N".`, `Escreva "${cmd} N" com o número.`, `Type "${cmd} N" with the number.`)}_`
+                    : tr('No tenés recordatorios ni turnos guardados.', "Ndaipóri momandu'a.", 'Você não tem lembretes nem consultas salvos.', 'You don\'t have any saved reminders or appointments.'),
                 };
               }
               if (picked.length > 1 && (!tg.scope || it.intent === 'EDIT_REMINDER')) {
                 await updateState(listHome, { rdraft: null });
                 const idxs = picked.map((p) => ctxRows.indexOf(p) + 1);
                 return {
-                  replyText: `${tr(`Encontré varios. ¿Cuál querés ${verb}?`, 'Heta ajuhu. Mávapa?')}\n\n${MedicationReminderService.format(ctxRows).split('\n').filter((_, i) => idxs.includes(i + 1)).join('\n')}\n\n_${tr(`Escribí "${cmd} N" con el número.`, `Ehai "${cmd} N".`)}_`,
+                  replyText: `${tr(`Encontré varios. ¿Cuál querés ${verb}?`, 'Heta ajuhu. Mávapa?', `Encontrei vários. Qual você quer ${verb}?`, `I found several. Which one do you want to ${verb}?`)}\n\n${MedicationReminderService.format(ctxRows).split('\n').filter((_, i) => idxs.includes(i + 1)).join('\n')}\n\n_${tr(`Escribí "${cmd} N" con el número.`, `Ehai "${cmd} N".`, `Escreva "${cmd} N" com o número.`, `Type "${cmd} N" with the number.`)}_`,
                 };
               }
 
@@ -3752,8 +4189,8 @@ export class BotStateMachine {
                 return {
                   replyText:
                     (on
-                      ? tr(`🔔 Listo, vuelvo a avisarte de ${picked.map((p) => `*${p.medication}*`).join(', ')}.`, `🔔 Oĩma.`)
-                      : tr(`🔕 Listo, pausé los avisos de ${picked.map((p) => `*${p.medication}*`).join(', ')}. Queda guardado; para volver a activarlo decime "activá ${picked[0].medication}".`, `🔕 Oĩma.`)) +
+                      ? tr(`🔔 Listo, vuelvo a avisarte de ${picked.map((p) => `*${p.medication}*`).join(', ')}.`, `🔔 Oĩma.`, `🔔 Pronto, volto a te avisar de ${picked.map((p) => `*${p.medication}*`).join(', ')}.`, `🔔 Done, I'll remind you again about ${picked.map((p) => `*${p.medication}*`).join(', ')}.`)
+                      : tr(`🔕 Listo, pausé los avisos de ${picked.map((p) => `*${p.medication}*`).join(', ')}. Queda guardado; para volver a activarlo decime "activá ${picked[0].medication}".`, `🔕 Oĩma.`, `🔕 Pronto, pausei os avisos de ${picked.map((p) => `*${p.medication}*`).join(', ')}. Continua salvo; para reativar, me diga "ative ${picked[0].medication}".`, `🔕 Done, I paused the alerts for ${picked.map((p) => `*${p.medication}*`).join(', ')}. It stays saved; to turn it back on, tell me "activate ${picked[0].medication}".`)) +
                     `\n\n${MedicationReminderService.format(rest)}`,
                 };
               }
@@ -3843,37 +4280,37 @@ export class BotStateMachine {
                 }
                 await updateState('ACTIVE_REMIND_CONFIRM', { rdraft: d });
                 return {
-                  replyText: `✏️ *${tr('Confirmá el cambio', 'Emoneĩ pe moambue')}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n*[1]* ${tr('Sí, guardar', 'Heẽ')}   *[2]* ${tr('No', 'Nahániri')}`,
+                  replyText: `✏️ *${tr('Confirmá el cambio', 'Emoneĩ pe moambue', 'Confirme a alteração', 'Confirm the change')}:*\n\n${MedicationReminderService.describeDraft(d)}\n\n*[1]* ${tr('Sí, guardar', 'Heẽ', 'Sim, salvar', 'Yes, save')}   *[2]* ${tr('No', 'Nahániri', 'Não', 'No')}`,
                 };
               }
 
-              const label = picked.length === 1 ? `*${picked[0].medication}*` : tr(`${picked.length} recordatorios/turnos`, `${picked.length} momandu'a`);
+              const label = picked.length === 1 ? `*${picked[0].medication}*` : tr(`${picked.length} recordatorios/turnos`, `${picked.length} momandu'a`, `${picked.length} lembretes/consultas`, `${picked.length} reminders/appointments`);
               const delKind = picked.every((p) => p.kind === 'APPOINTMENT') ? 'APPOINTMENT' : picked.every((p) => p.kind !== 'APPOINTMENT') ? 'MED' : undefined;
               await updateState('ACTIVE_CONFIRM_DELETE', { pendingDelete: { ids: picked.map((p) => p.id), label, kind: delKind }, rdraft: null });
               return {
                 replyText:
-                  `🗑️ ${tr(`¿Borro ${label}?`, `¿Aipe'a ${label}?`)}\n` +
+                  `🗑️ ${tr(`¿Borro ${label}?`, `¿Aipe'a ${label}?`, `Apago ${label}?`, `Delete ${label}?`)}\n` +
                   (picked.length > 1 ? `\n${MedicationReminderService.format(picked)}\n` : '') +
-                  `\n*[1]* ${tr('Sí, borrar', "Heẽ")}   *[2]* ${tr('No', 'Nahániri')}`,
+                  `\n*[1]* ${tr('Sí, borrar', "Heẽ", 'Sim, apagar', 'Yes, delete')}   *[2]* ${tr('No', 'Nahániri', 'Não', 'No')}`,
               };
             }
             case 'CANCEL': {
               await updateState('ACTIVE_MEMBER', { rdraft: null, pendingUpload: null, pendingRxMeds: null, pendingDelete: null, _timeoutPromptShown: false });
               return {
                 replyText:
-                  (subMode === 'ACTIVE_MEMBER' ? '👍 ' + tr('Dale.', 'Néi.') : '👍 ' + tr('Listo, lo dejé — no guardé nada.', "Oĩma, nda'aguardái mba'eve.")) +
-                  `\n\n_${tr('¿Qué más necesitás? Decímelo directamente, mandame un audio, o escribí *MENU*.', 'Mba\'e reikotevẽ? Ehai *MENU*.')}_`,
+                  (subMode === 'ACTIVE_MEMBER' ? '👍 ' + tr('Dale.', 'Néi.', 'Combinado.', 'Sure.') : '👍 ' + tr('Listo, lo dejé — no guardé nada.', "Oĩma, nda'aguardái mba'eve.", 'Pronto, deixei pra lá — não salvei nada.', 'Okay, I dropped it — nothing was saved.')) +
+                  `\n\n_${tr('¿Qué más necesitás? Decímelo directamente, mandame un audio, o escribí *MENU*.', 'Mba\'e reikotevẽ? Ehai *MENU*.', 'Do que mais você precisa? Me diga diretamente, me mande um áudio, ou escreva *MENU*.', 'What else do you need? Just tell me, send me a voice message, or type *MENU*.')}_`,
               };
             }
             case 'THANKS':
               return {
                 replyText:
-                  tr('¡De nada! 🙂', "Ndaipóri mba'eve! 🙂") +
-                  (hardPending ? pendingNote() : `\n_${tr('Cualquier cosa, escribime o mandame un audio.', 'Ehai chéve rehejávo.')}_`),
+                  tr('¡De nada! 🙂', "Ndaipóri mba'eve! 🙂", 'De nada! 🙂', 'You\'re welcome! 🙂') +
+                  (hardPending ? pendingNote() : `\n_${tr('Cualquier cosa, escribime o mandame un audio.', 'Ehai chéve rehejávo.', 'Qualquer coisa, me escreva ou me mande um áudio.', 'Anything else, just write to me or send me a voice message.')}_`),
               };
             case 'GREETING':
               if (hardPending) {
-                return { replyText: `👋 ${tr('¡Hola!', "Mba'éichapa!")}` + pendingNote() };
+                return { replyText: `👋 ${tr('¡Hola!', "Mba'éichapa!", 'Olá!', 'Hi!')}` + pendingNote() };
               }
               await leaveSoftMode();
               return { replyText: activeMenu() };
@@ -3908,7 +4345,7 @@ export class BotStateMachine {
               if (hardPending) break;
               await leaveSoftMode();
               const ai = await askNiro(cleanText, { name: user.fullName || undefined, scope: 'MIEMBRO_ACTIVO', lang });
-              if (ai) return { replyText: ai + tr('\n\n_Escribí *MENU* para ver las opciones._', '\n\n_Ehai *MENU*._') };
+              if (ai) return { replyText: ai + tr('\n\n_Escribí *MENU* para ver las opciones._', '\n\n_Ehai *MENU*._', '\n\n_Escreva *MENU* para ver as opções._', '\n\n_Type *MENU* to see the options._') };
               return { replyText: activeMenu() };
             }
             case 'ANSWER_CURRENT_STEP':
@@ -3937,16 +4374,16 @@ export class BotStateMachine {
         const body = isUpload
           ? tr(
               `✅ *¡Listo! Todo quedó guardado en tu bóveda cifrada.*\nSolo vos y tu médico pueden verlo ingresando tu PIN.`,
-              `✅ *Oĩma! Opavave oñeguarda nde bóveda ñemíme.*`
+              `✅ *Oĩma! Opavave oñeguarda nde bóveda ñemíme.*`, `✅ *Pronto! Tudo ficou salvo no seu cofre criptografado.*\nSó você e seu médico podem ver, digitando seu PIN.`, `✅ *Done! Everything is saved in your encrypted vault.*\nOnly you and your doctor can see it by entering your PIN.`
             )
           : isReminder
             ? subMode === 'ACTIVE_APPOINTMENTS' || (getTempData().rdraft || {}).kind === 'APPOINTMENT'
-              ? tr(`✅ *¡Listo! Tus citas quedaron guardadas.*`, `✅ *Oĩma! Nde turno oñeguarda.*`)
-              : tr(`✅ *¡Listo! Tus recordatorios de medicación quedaron guardados.*`, `✅ *Oĩma! Nde momandu'a oñeguarda.*`)
+              ? tr(`✅ *¡Listo! Tus citas quedaron guardadas.*`, `✅ *Oĩma! Nde turno oñeguarda.*`, `✅ *Pronto! Suas consultas ficaram salvas.*`, `✅ *Done! Your appointments are saved.*`)
+              : tr(`✅ *¡Listo! Tus recordatorios de medicación quedaron guardados.*`, `✅ *Oĩma! Nde momandu'a oñeguarda.*`, `✅ *Pronto! Seus lembretes de medicação ficaram salvos.*`, `✅ *Done! Your medication reminders are saved.*`)
             : isEdit
-              ? tr(`✅ *¡Listo! Tus datos quedaron actualizados.*`, `✅ *Oĩma! Nde datos oñembopyahu.*`)
-              : tr(`✅ *¡Listo!*`, `✅ *Oĩma!*`);
-        return { replyText: `${body}\n\n_${tr('Escribí *MENU* para ver las opciones.', 'Ehai *MENU* rehecha hag̃ua opciones.')}_` };
+              ? tr(`✅ *¡Listo! Tus datos quedaron actualizados.*`, `✅ *Oĩma! Nde datos oñembopyahu.*`, `✅ *Pronto! Seus dados foram atualizados.*`, `✅ *Done! Your details have been updated.*`)
+              : tr(`✅ *¡Listo!*`, `✅ *Oĩma!*`, `✅ *Pronto!*`, `✅ *Done!*`);
+        return { replyText: `${body}\n\n_${tr('Escribí *MENU* para ver las opciones.', 'Ehai *MENU* rehecha hag̃ua opciones.', 'Escreva *MENU* para ver as opções.', 'Type *MENU* to see the options.')}_` };
       }
 
       // Agradecimiento / muletilla ("gracias", "ok", "dale perfecto", 👍) → no se procesa
@@ -3954,11 +4391,11 @@ export class BotStateMachine {
       // "no entendí el medicamento"). No cambia de estado.
       if (!msg.mediaBuffer && !subMode.startsWith('ACTIVE_REMIND_') && (isAck(cleanText) || /^[\u{1F44D}\u{1F64F}\u{1F44C}✅😊🙂]+$/u.test(cleanText.trim()))) {
         const isThanks = /graci|aguyj|aguij/i.test(norm(cleanText));
-        const head = isThanks ? tr('¡De nada! 🙂', 'Ndaipóri mba\'e! 🙂') : '👍';
+        const head = isThanks ? tr('¡De nada! 🙂', 'Ndaipóri mba\'e! 🙂', 'De nada! 🙂', 'You\'re welcome! 🙂') : '👍';
         const tail =
           subMode === 'ACTIVE_MEMBER'
-            ? tr('Escribí *MENU* o *INICIO* cuando quieras.', 'Ehai *MENU* rejaposévo ambue mba\'e.')
-            : tr('Seguí cuando quieras, o escribí *LISTO* para volver al menú.', 'Ehai *LISTO* rejevy hag̃ua meñúpe.');
+            ? tr('Escribí *MENU* o *INICIO* cuando quieras.', 'Ehai *MENU* rejaposévo ambue mba\'e.', 'Escreva *MENU* ou *INÍCIO* quando quiser.', 'Type *MENU* or *HOME* whenever you want.')
+            : tr('Seguí cuando quieras, o escribí *LISTO* para volver al menú.', 'Ehai *LISTO* rejevy hag̃ua meñúpe.', 'Continue quando quiser, ou escreva *PRONTO* para voltar ao menu.', 'Continue whenever you like, or type *DONE* to go back to the menu.');
         return { replyText: `${head}\n_${tail}_` };
       }
 
@@ -3977,19 +4414,19 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', { rdraft: null });
           const label =
             delScope === 'MED'
-              ? tr(count === 1 ? 'recordatorio de medicación' : 'recordatorios de medicación', "pohã momandu'a")
+              ? tr(count === 1 ? 'recordatorio de medicación' : 'recordatorios de medicación', "pohã momandu'a", count === 1 ? 'lembrete de medicação' : 'lembretes de medicação', count === 1 ? 'medication reminder' : 'medication reminders')
               : delScope === 'APPT'
-                ? tr(count === 1 ? 'turno' : 'turnos', 'turno')
-                : tr('recordatorios y turnos', "momandu'a ha turno");
+                ? tr(count === 1 ? 'turno' : 'turnos', 'turno', count === 1 ? 'consulta' : 'consultas', count === 1 ? 'appointment' : 'appointments')
+                : tr('recordatorios y turnos', "momandu'a ha turno", 'lembretes e consultas', 'reminders and appointments');
           return {
             replyText: count
               ? tr(
                   `🗑️ Listo, borré *${count}* ${label}.\n\n_Escribí *MENU* para ver las opciones._`,
-                  `🗑️ Oĩma, aipe'a *${count}* ${label}.\n\n_Ehai *MENU*._`
+                  `🗑️ Oĩma, aipe'a *${count}* ${label}.\n\n_Ehai *MENU*._`, `🗑️ Pronto, apaguei *${count}* ${label}.\n\n_Escreva *MENU* para ver as opções._`, `🗑️ Done, I deleted *${count}* ${label}.\n\n_Type *MENU* to see the options._`
                 )
               : tr(
                   `No tenías ${label} para borrar.\n\n_Escribí *MENU* para ver las opciones._`,
-                  `Ndaipóri ${label} aipe'a hag̃ua.\n\n_Ehai *MENU*._`
+                  `Ndaipóri ${label} aipe'a hag̃ua.\n\n_Ehai *MENU*._`, `Você não tinha ${label} para apagar.\n\n_Escreva *MENU* para ver as opções._`, `You had no ${label} to delete.\n\n_Type *MENU* to see the options._`
                 ),
           };
         }
@@ -4019,21 +4456,25 @@ export class BotStateMachine {
         // La señal correcta es si ESTA conversación llega por @lid o no.
         if (!msg.isLid) {
           return {
-            replyText: `✅ Tu número ya está vinculado. Ya podés entrar a *bio-pass.cnid.com.py/login* con *${user.phoneNumber}* y tu PIN.`,
+            replyText: T(`✅ Tu número ya está vinculado. Ya podés entrar a *bio-pass.cnid.com.py/login* con *${user.phoneNumber}* y tu PIN.`, `✅ Seu número já está vinculado. Agora você pode entrar em *bio-pass.cnid.com.py/login* com *${user.phoneNumber}* e seu PIN.`, `✅ Your number is already linked. You can now log in at *bio-pass.cnid.com.py/login* with *${user.phoneNumber}* and your PIN.`),
           };
         }
         await updateState('ACTIVE_LINK_PHONE', {});
         return {
           replyText:
-            `🔑 *Vincular tu número para el login web*\n\n` +
-            `Tu WhatsApp no le pasa tu número real al bot (pasa con algunas cuentas, por privacidad), así que la web todavía no reconoce tu número. Escribí tu número completo con código de país, sin espacios (ej: *595981123456*), y lo verifico.\n\n_Escribí *SALIR* para cancelar._`,
+            T(`🔑 *Vincular tu número para el login web*\n\n` +
+            `Tu WhatsApp no le pasa tu número real al bot (pasa con algunas cuentas, por privacidad), así que la web todavía no reconoce tu número. Escribí tu número completo con código de país, sin espacios (ej: *595981123456*), y lo verifico.\n\n_Escribí *SALIR* para cancelar._`, `🔑 *Vincular seu número para o login web*\n\n` +
+            `Seu WhatsApp não passa seu número real para o bot (acontece com algumas contas, por privacidade), então a web ainda não reconhece seu número. Digite seu número completo com o código do país, sem espaços (ex: *595981123456*), e eu verifico.\n\n_Digite *SAIR* para cancelar._`, `🔑 *Link your number for web login*\n\n` +
+            `Your WhatsApp doesn't share your real number with the bot (this happens with some accounts, for privacy), so the website doesn't recognize your number yet. Type your full number with country code, no spaces (e.g. *595981123456*), and I'll verify it.\n\n_Type *EXIT* to cancel._`),
         };
       }
       if (/\b(notificaci[oó]n(es)?|alertas?\s*push|activar\s*push|push)\b/i.test(cleanText)) {
         return {
           replyText:
-            `🔔 *Activá notificaciones push en tu celular*\n\n` +
-            `Además del aviso acá por WhatsApp, te avisamos al instante en la pantalla cada vez que alguien escanea tu QR de emergencia. Abrí este link y aceptá:\n${config.frontendUrl}/push/${user.emergencyToken}`,
+            T(`🔔 *Activá notificaciones push en tu celular*\n\n` +
+            `Además del aviso acá por WhatsApp, te avisamos al instante en la pantalla cada vez que alguien escanea tu QR de emergencia. Abrí este link y aceptá:\n${config.frontendUrl}/push/${user.emergencyToken}`, `🔔 *Ative as notificações push no seu celular*\n\n` +
+            `Além do aviso aqui pelo WhatsApp, avisamos você na hora, na tela, sempre que alguém escanear seu QR de emergência. Abra este link e aceite:\n${config.frontendUrl}/push/${user.emergencyToken}`, `🔔 *Turn on push notifications on your phone*\n\n` +
+            `Besides the alert here on WhatsApp, we'll notify you instantly on your screen every time someone scans your emergency QR. Open this link and accept:\n${config.frontendUrl}/push/${user.emergencyToken}`),
         };
       }
 
@@ -4049,7 +4490,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               'No tenés medicación programada todavía. Escribí *5* para agregar un horario (ej: "Losartán 50 mg 08:00" o "cada 8 horas").',
-              'Ndaipóri pohã momandu\'a gueteri. Ehai *5*.'
+              'Ndaipóri pohã momandu\'a gueteri. Ehai *5*.', 'Você ainda não tem medicação programada. Escreva *5* para adicionar um horário (ex: "Losartana 50 mg 08:00" ou "a cada 8 horas").', 'You don\'t have any scheduled medication yet. Type *5* to add a time (e.g. "Losartan 50 mg 08:00" or "every 8 hours").'
             ),
           };
         }
@@ -4064,7 +4505,7 @@ export class BotStateMachine {
         for (const r of rms) {
           if (r.scheduleKind === 'INTERVAL' && r.nextDoseAt) {
             const nx = new Date(r.nextDoseAt).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-            pending.push(`💊 *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — 🔁 ${MedicationReminderService.intervalLabel(r.intervalHours || 8)} · próxima ${nx}`);
+            pending.push(T(`💊 *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — 🔁 ${MedicationReminderService.intervalLabel(r.intervalHours || 8)} · próxima ${nx}`, `💊 *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — 🔁 ${MedicationReminderService.intervalLabel(r.intervalHours || 8)} · próxima ${nx}`, `💊 *${r.medication}*${r.dose ? ` (${r.dose})` : ''} — 🔁 ${MedicationReminderService.intervalLabel(r.intervalHours || 8)} · next ${nx}`));
             continue;
           }
           let times: string[] = [];
@@ -4077,10 +4518,16 @@ export class BotStateMachine {
         }
         return {
           replyText:
-            `📋 *Tu medicación de hoy:*\n\n` +
+            T(`📋 *Tu medicación de hoy:*\n\n` +
             (pending.length ? `*Pendiente:*\n${pending.join('\n')}\n\n` : '') +
             (done.length ? `*Ya pasó hoy:*\n${done.join('\n')}\n\n` : '') +
-            tr('_Escribí *5* para ver/editar todos tus recordatorios._', '_Ehai *5*._'),
+            tr('_Escribí *5* para ver/editar todos tus recordatorios._', '_Ehai *5*._', '_Escreva *5* para ver/editar todos os seus lembretes._', '_Type *5* to view/edit all your reminders._'), `📋 *Sua medicação de hoje:*\n\n` +
+            (pending.length ? `*Pendente:*\n${pending.join('\n')}\n\n` : '') +
+            (done.length ? `*Já passou hoje:*\n${done.join('\n')}\n\n` : '') +
+            tr('_Escribí *5* para ver/editar todos tus recordatorios._', '_Ehai *5*._', '_Escreva *5* para ver/editar todos os seus lembretes._', '_Type *5* to view/edit all your reminders._'), `📋 *Your medication today:*\n\n` +
+            (pending.length ? `*Pending:*\n${pending.join('\n')}\n\n` : '') +
+            (done.length ? `*Earlier today:*\n${done.join('\n')}\n\n` : '') +
+            tr('_Escribí *5* para ver/editar todos tus recordatorios._', '_Ehai *5*._', '_Escreva *5* para ver/editar todos os seus lembretes._', '_Type *5* to view/edit all your reminders._')),
         };
       }
 
@@ -4112,11 +4559,11 @@ export class BotStateMachine {
             return {
               replyText: tr(
                 '✅ *Foto guardada en tu bóveda.*\n_Si querés que aparezca en tu lista de medicación, escribí el nombre (ej: "Losartán 50 mg, 1 vez al día"). O mandá otra o *LISTO*._',
-                '✅ *Ta\'anga oñeguarda.*\n\n_Ehai iréra térã emondo ambue térã *LISTO*._'
+                '✅ *Ta\'anga oñeguarda.*\n\n_Ehai iréra térã emondo ambue térã *LISTO*._', '✅ *Foto salva no seu cofre.*\n_Se quiser que apareça na sua lista de medicação, escreva o nome (ex: "Losartana 50 mg, 1 vez ao dia"). Ou mande outra ou *PRONTO*._', '✅ *Photo saved in your vault.*\n_If you want it to appear in your medication list, type the name (e.g. "Losartan 50 mg, once a day"). Or send another one or *DONE*._'
               ),
             };
           }
-          return { replyText: medUpdateMsg(r) + tr('\n\n_Mandá otro o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._') };
+          return { replyText: medUpdateMsg(r) + tr('\n\n_Mandá otro o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._', '\n\n_Mande outro ou escreva *PRONTO*._', '\n\n_Send another one or type *DONE*._') };
         }
         if (cleanText) {
           // No ingerir preguntas / pedidos / frases / muletillas como si fueran fármacos
@@ -4135,7 +4582,7 @@ export class BotStateMachine {
             return {
               replyText: tr(
                 '💊 Estás en *Cargar medicamento*. Mandá el *nombre* (ej: _"Losartán 50 mg, 1 vez al día"_), una *foto*, o escribí *LISTO* para salir.',
-                '💊 Ehai pe pohã réra térã *LISTO*.'
+                '💊 Ehai pe pohã réra térã *LISTO*.', '💊 Você está em *Cadastrar medicamento*. Mande o *nome* (ex: _"Losartana 50 mg, 1 vez ao dia"_), uma *foto*, ou escreva *PRONTO* para sair.', '💊 You\'re in *Add medication*. Send the *name* (e.g. _"Losartan 50 mg, once a day"_), a *photo*, or type *DONE* to exit.'
               ),
             };
           }
@@ -4144,16 +4591,16 @@ export class BotStateMachine {
             return {
               replyText: tr(
                 '😕 No entendí el medicamento. Escribilo así: *Nombre Dosis Frecuencia*\n_Ej: Metformina 850 mg, 2 veces al día_',
-                '😕 Ndaikũmbýi. Ehai péicha: *Réra Dosis Mboýpa*'
+                '😕 Ndaikũmbýi. Ehai péicha: *Réra Dosis Mboýpa*', '😕 Não entendi o medicamento. Escreva assim: *Nome Dose Frequência*\n_Ex: Metformina 850 mg, 2 vezes ao dia_', '😕 I didn\'t understand the medication. Write it like this: *Name Dose Frequency*\n_E.g. Metformin 850 mg, twice a day_'
               ),
             };
           }
-          return { replyText: medUpdateMsg(r) + tr('\n\n_Agregá otro o escribí *LISTO*._', '\n\n_Embojoapy ambue térã ehai *LISTO*._') };
+          return { replyText: medUpdateMsg(r) + tr('\n\n_Agregá otro o escribí *LISTO*._', '\n\n_Embojoapy ambue térã ehai *LISTO*._', '\n\n_Adicione outro ou escreva *PRONTO*._', '\n\n_Add another one or type *DONE*._') };
         }
         return {
           replyText: tr(
             '💊 Mandá una *foto del medicamento* (caja/blíster) o escribí *nombre + dosis + frecuencia*.\n_Escribí *LISTO* cuando termines._',
-            '💊 Emondo pe *pohã ra\'anga* térã ehai *réra + dosis + mboýpa*.\n_Ehai *LISTO* rehóvo._'
+            '💊 Emondo pe *pohã ra\'anga* térã ehai *réra + dosis + mboýpa*.\n_Ehai *LISTO* rehóvo._', '💊 Mande uma *foto do medicamento* (caixa/blister) ou escreva *nome + dose + frequência*.\n_Escreva *PRONTO* quando terminar._', '💊 Send a *photo of the medication* (box/blister pack) or type *name + dose + frequency*.\n_Type *DONE* when you\'re finished._'
           ),
         };
       }
@@ -4166,7 +4613,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               '📄 Mandá la *foto o PDF de la receta*. Podés mandar varias.\n_Escribí *LISTO* cuando termines._',
-              '📄 Emondo pe *receta ra\'anga térã PDF*.\n_Ehai *LISTO* rehóvo._'
+              '📄 Emondo pe *receta ra\'anga térã PDF*.\n_Ehai *LISTO* rehóvo._', '📄 Mande a *foto ou PDF da receita*. Você pode mandar várias.\n_Escreva *PRONTO* quando terminar._', '📄 Send the *photo or PDF of the prescription*. You can send several.\n_Type *DONE* when you\'re finished._'
             ),
           };
         }
@@ -4185,14 +4632,14 @@ export class BotStateMachine {
           return {
             replyText:
               medUpdateMsg({ added, updated, list, conflicts }) +
-              tr('\n\n_Mandá otra receta o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._'),
+              tr('\n\n_Mandá otra receta o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._', '\n\n_Mande outra receita ou escreva *PRONTO*._', '\n\n_Send another prescription or type *DONE*._'),
           };
         }
         await updateState('ACTIVE_UPLOAD_RX', { pendingRxMeds: [] });
         return {
           replyText: tr(
             '👍 Ok, la receta quedó guardada y no toqué tu medicación.\n\n_Mandá otra receta o escribí *LISTO*._',
-            '👍 Oĩma, receta oñeguarda.\n\n_Emondo ambue térã ehai *LISTO*._'
+            '👍 Oĩma, receta oñeguarda.\n\n_Emondo ambue térã ehai *LISTO*._', '👍 Ok, a receita ficou salva e não mexi na sua medicação.\n\n_Mande outra receita ou escreva *PRONTO*._', '👍 Ok, the prescription is saved and I didn\'t change your medication.\n\n_Send another prescription or type *DONE*._'
           ),
         };
       }
@@ -4203,7 +4650,7 @@ export class BotStateMachine {
       if (subMode === 'ACTIVE_CHURN_REASON') {
         const reasonMatch = cleanText.trim().match(/^[1-4]$/);
         if (!reasonMatch) {
-          return { replyText: tr('Elegí una opción del *1* al *4*.\n\n', 'Eiporavo *1* - *4*.\n\n') + churnReasonText() };
+          return { replyText: tr('Elegí una opción del *1* al *4*.\n\n', 'Eiporavo *1* - *4*.\n\n', 'Escolha uma opção de *1* a *4*.\n\n', 'Choose an option from *1* to *4*.\n\n') + churnReasonText() };
         }
         const reason = reasonMatch[0] as '1' | '2' | '3' | '4';
         if (user.retentionOfferUsedAt) {
@@ -4237,7 +4684,7 @@ export class BotStateMachine {
           await updateState('ACTIVE_CHURN_CONFIRM_DELETE', {});
           return { replyText: churnConfirmDeleteText() };
         }
-        return { replyText: tr('Elegí *[1]* o *[2]*.\n\n', 'Eiporavo *[1]* térã *[2]*.\n\n') + churnFinalText() };
+        return { replyText: tr('Elegí *[1]* o *[2]*.\n\n', 'Eiporavo *[1]* térã *[2]*.\n\n', 'Escolha *[1]* ou *[2]*.\n\n', 'Choose *[1]* or *[2]*.\n\n') + churnFinalText() };
       }
 
       // Confirmación dura antes del borrado físico e irreversible.
@@ -4249,8 +4696,8 @@ export class BotStateMachine {
         await updateState('ACTIVE_MEMBER', {});
         return {
           replyText:
-            tr('👍 No borré nada — seguís siendo parte de Bio-Pass.', '👍 Nda\'aguetei mba\'eve.') +
-            `\n\n_${tr('Escribí *MENU* para ver las opciones.', 'Ehai *MENU*.')}_`,
+            tr('👍 No borré nada — seguís siendo parte de Bio-Pass.', '👍 Nda\'aguetei mba\'eve.', '👍 Não apaguei nada — você continua fazendo parte do Bio-Pass.', '👍 I didn\'t delete anything — you\'re still part of Bio-Pass.') +
+            `\n\n_${tr('Escribí *MENU* para ver las opciones.', 'Ehai *MENU*.', 'Escreva *MENU* para ver as opções.', 'Type *MENU* to see the options.')}_`,
         };
       }
 
@@ -4262,7 +4709,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               '🧪 Mandá la *foto o PDF del estudio* (laboratorio, radiografía, tomografía, ECG, informe). Podés mandar varios.\n_Escribí *LISTO* cuando termines._',
-              '🧪 Emondo pe *estudio ra\'anga térã PDF*.\n_Ehai *LISTO* rehóvo._'
+              '🧪 Emondo pe *estudio ra\'anga térã PDF*.\n_Ehai *LISTO* rehóvo._', '🧪 Mande a *foto ou PDF do exame* (laboratório, radiografia, tomografia, ECG, laudo). Você pode mandar vários.\n_Escreva *PRONTO* quando terminar._', '🧪 Send the *photo or PDF of the test result* (lab work, X-ray, CT scan, ECG, report). You can send several.\n_Type *DONE* when you\'re finished._'
             ),
           };
         }
@@ -4277,7 +4724,7 @@ export class BotStateMachine {
         }
         const opt = DL_BY_NUMBER[cleanText.trim()];
         if (!opt) {
-          return { replyText: tr('Elegí una opción del *1* al *7*, o escribí *MENU* para volver.\n\n', 'Eiporavo *1*–*7*.\n\n') + downloadMenuText() };
+          return { replyText: tr('Elegí una opción del *1* al *7*, o escribí *MENU* para volver.\n\n', 'Eiporavo *1*–*7*.\n\n', 'Escolha uma opção de *1* a *7*, ou escreva *MENU* para voltar.\n\n', 'Choose an option from *1* to *7*, or type *MENU* to go back.\n\n') + downloadMenuText() };
         }
         // El kit de stickers no tiene historial: se genera al momento, sin fechas.
         if (opt === 'STICKERS') {
@@ -4305,7 +4752,7 @@ export class BotStateMachine {
             replyText:
               tr(
                 `😕 No entendí ese período.\n\n`,
-                `😕 Ndaikatúi aikuaa upe ára.\n\n`
+                `😕 Ndaikatúi aikuaa upe ára.\n\n`, `😕 Não entendi esse período.\n\n`, `😕 I didn't understand that time period.\n\n`
               ) + askRangeText(opt),
           };
         }
@@ -4345,7 +4792,7 @@ export class BotStateMachine {
           return {
             replyText: tr(
               '👍 Listo, no lo guardé.\n\n_Escribí *MENU* para ver las opciones._',
-              '👍 Oĩma, nda\'aguardái.\n\n_Ehai *MENU*._'
+              '👍 Oĩma, nda\'aguardái.\n\n_Ehai *MENU*._', '👍 Pronto, não salvei.\n\n_Escreva *MENU* para ver as opções._', '👍 Okay, I didn\'t save it.\n\n_Type *MENU* to see the options._'
             ),
           };
         }
@@ -4370,7 +4817,7 @@ export class BotStateMachine {
         }
         if (!files.length) {
           await updateState('ACTIVE_MEMBER', { pendingUpload: null });
-          return { replyText: tr('No encontré el archivo, reenvialo por favor.', 'Ndajuhúi pe archivo, emondo jey.') };
+          return { replyText: tr('No encontré el archivo, reenvialo por favor.', 'Ndajuhúi pe archivo, emondo jey.', 'Não encontrei o arquivo, reenvie por favor.', 'I couldn\'t find the file, please resend it.') };
         }
         const many = files.length > 1;
         if (choice === '4') {
@@ -4389,8 +4836,8 @@ export class BotStateMachine {
             replyText:
               (lastOk
                 ? medUpdateMsg(lastOk)
-                : tr('😕 No pude leer el medicamento en la foto. Escribí *nombre + dosis + frecuencia*.', '😕 Ndaikatúi. Ehai iréra + dosis + mboýpa.')) +
-              tr('\n\n_Mandá otro o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._'),
+                : tr('😕 No pude leer el medicamento en la foto. Escribí *nombre + dosis + frecuencia*.', '😕 Ndaikatúi. Ehai iréra + dosis + mboýpa.', '😕 Não consegui ler o medicamento na foto. Escreva *nome + dose + frequência*.', '😕 I couldn\'t read the medication in the photo. Type *name + dose + frequency*.')) +
+              tr('\n\n_Mandá otro o escribí *LISTO*._', '\n\n_Emondo ambue térã ehai *LISTO*._', '\n\n_Mande outro ou escreva *PRONTO*._', '\n\n_Send another one or type *DONE*._'),
           };
         }
         if (choice === '2') {
@@ -4401,7 +4848,7 @@ export class BotStateMachine {
             rx = { ...more, medications: [...rx.medications, ...more.medications] };
           }
           const r = await recetaReply(rx);
-          return many ? { ...r, replyText: tr(`📄 *${files.length} recetas guardadas.*\n\n`, `📄 *${files.length} receta.*\n\n`) + r.replyText } : r;
+          return many ? { ...r, replyText: tr(`📄 *${files.length} recetas guardadas.*\n\n`, `📄 *${files.length} receta.*\n\n`, `📄 *${files.length} receitas salvas.*\n\n`, `📄 *${files.length} prescriptions saved.*\n\n`) + r.replyText } : r;
         }
         await updateState('ACTIVE_UPLOAD_STUDY', { pendingUpload: null });
         let lastReply: BotResponse = { replyText: '' };
@@ -4410,7 +4857,7 @@ export class BotStateMachine {
           ? {
               replyText: tr(
                 `✅ *${files.length} archivos guardados en tu bóveda cifrada.*\n_Solo vos y tu médico pueden verlos con tu PIN._\n\n_Mandá otro archivo o escribí *LISTO*._`,
-                `✅ *${files.length} archivo oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`
+                `✅ *${files.length} archivo oñeguarda nde bóvedape.*\n\n_Emondo ambue térã ehai *LISTO*._`, `✅ *${files.length} arquivos salvos no seu cofre criptografado.*\n_Só você e seu médico podem vê-los com seu PIN._\n\n_Mande outro arquivo ou escreva *PRONTO*._`, `✅ *${files.length} files saved in your encrypted vault.*\n_Only you and your doctor can see them with your PIN._\n\n_Send another file or type *DONE*._`
               ),
             }
           : lastReply;
@@ -4460,17 +4907,17 @@ export class BotStateMachine {
             return {
               replyText: tr(
                 '😕 No pude leer medicamentos con horario en esa imagen. Probá con más luz, o escribí el horario a mano (ej: "Losartán 50 mg 08:00 y 20:00").',
-                '😕 Ndaikatúi amoñe\'ẽ pohã ha hora upe ta\'angápe. Ehai réra + hora.'
+                '😕 Ndaikatúi amoñe\'ẽ pohã ha hora upe ta\'angápe. Ehai réra + hora.', '😕 Não consegui ler medicamentos com horário nessa imagem. Tente com mais luz, ou escreva o horário à mão (ex: "Losartana 50 mg 08:00 e 20:00").', '😕 I couldn\'t read any medications with times in that image. Try with more light, or type the schedule yourself (e.g. "Losartan 50 mg 08:00 and 20:00").'
               ),
             };
           }
           return {
             replyText:
-              (created.length ? tr(`✅ *Recordatorios creados desde la foto:*\n`, `✅ *Momandu'a oñeguarda:*\n`) + created.join('\n') + '\n\n' : '') +
+              (created.length ? tr(`✅ *Recordatorios creados desde la foto:*\n`, `✅ *Momandu'a oñeguarda:*\n`, `✅ *Lembretes criados a partir da foto:*\n`, `✅ *Reminders created from the photo:*\n`) + created.join('\n') + '\n\n' : '') +
               (skipped.length
                 ? tr(
                     `⚠️ *No pude armar horario para:*\n${skipped.join('\n')}\n_Escribilos a mano, ej: "Losartán 50 mg 08:00" o "cada 8 horas"._\n\n`,
-                    `⚠️ *Ndaikatúi:*\n${skipped.join('\n')}\n\n`
+                    `⚠️ *Ndaikatúi:*\n${skipped.join('\n')}\n\n`, `⚠️ *Não consegui montar horário para:*\n${skipped.join('\n')}\n_Escreva-os à mão, ex: "Losartana 50 mg 08:00" ou "a cada 8 horas"._\n\n`, `⚠️ *I couldn't set up a schedule for:*\n${skipped.join('\n')}\n_Type them in yourself, e.g. "Losartan 50 mg 08:00" or "every 8 hours"._\n\n`
                   )
                 : '') +
               showList(rows),
@@ -4501,7 +4948,11 @@ export class BotStateMachine {
                 activate
                   ? `▶️ Activé los ${count} avisos de esta lista.`
                   : `🛑 Paré los ${count} avisos de esta lista. No te aviso más hasta que escribas *activar todos* (siguen guardados).`,
-                activate ? `▶️ ${count} oñemyendy.` : `🛑 ${count} oñembopyta.`
+                activate ? `▶️ ${count} oñemyendy.` : `🛑 ${count} oñembopyta.`, activate
+                  ? `▶️ Ativei os ${count} avisos desta lista.`
+                  : `🛑 Parei os ${count} avisos desta lista. Não te aviso mais até você escrever *ativar todos* (continuam salvos).`, activate
+                  ? `▶️ I turned on the ${count} alerts in this list.`
+                  : `🛑 I stopped the ${count} alerts in this list. I won't alert you again until you type *activate all* (they stay saved).`
               ) +
               '\n\n' +
               showList(await list()),
@@ -4513,15 +4964,15 @@ export class BotStateMachine {
         if (cmd) {
           const idx = parseInt(cmd[2], 10) - 1;
           const target = rows[idx];
-          if (!target) return { replyText: tr(`No hay ${apptMode ? 'una cita' : 'un recordatorio'} *${idx + 1}* en esta lista.`, `Ndaipóri *${idx + 1}*.`) + '\n\n' + showList() };
+          if (!target) return { replyText: tr(`No hay ${apptMode ? 'una cita' : 'un recordatorio'} *${idx + 1}* en esta lista.`, `Ndaipóri *${idx + 1}*.`, `Não há ${apptMode ? 'uma consulta' : 'um lembrete'} *${idx + 1}* nesta lista.`, `There's no ${apptMode ? 'appointment' : 'reminder'} *${idx + 1}* in this list.`) + '\n\n' + showList() };
           const verb = cmd[1].toLowerCase();
           if (/^(borrar|eliminar|quitar|sacar|cancelar)/.test(verb)) {
             await prisma.medicationReminder.delete({ where: { id: target.id } });
-            return { replyText: tr(`🗑️ ${apptMode ? 'Cancelé la cita' : 'Borré el recordatorio de'} *${target.medication}*.`, `🗑️ Aipe'a *${target.medication}*.`) + '\n\n' + showList(await list()) };
+            return { replyText: tr(`🗑️ ${apptMode ? 'Cancelé la cita' : 'Borré el recordatorio de'} *${target.medication}*.`, `🗑️ Aipe'a *${target.medication}*.`, `🗑️ ${apptMode ? 'Cancelei a consulta' : 'Apaguei o lembrete de'} *${target.medication}*.`, `🗑️ ${apptMode ? 'Cancelled the appointment' : 'Deleted the reminder for'} *${target.medication}*.`) + '\n\n' + showList(await list()) };
           }
           const activate = /^(activar|reactivar|reanudar|retomar)/.test(verb);
           await prisma.medicationReminder.update({ where: { id: target.id }, data: { active: activate } });
-          return { replyText: tr(`${activate ? '▶️ Activé' : '⏸️ Pausé'} el aviso de *${target.medication}*.`, `*${target.medication}* ${activate ? 'oñemyendy' : 'oñembopyta'}.`) + '\n\n' + showList(await list()) };
+          return { replyText: tr(`${activate ? '▶️ Activé' : '⏸️ Pausé'} el aviso de *${target.medication}*.`, `*${target.medication}* ${activate ? 'oñemyendy' : 'oñembopyta'}.`, `${activate ? '▶️ Ativei' : '⏸️ Pausei'} o aviso de *${target.medication}*.`, `${activate ? '▶️ Turned on' : '⏸️ Paused'} the alert for *${target.medication}*.`) + '\n\n' + showList(await list()) };
         }
 
         // editar N — carga ese recordatorio como borrador (con `id`, marca de modo
@@ -4532,7 +4983,7 @@ export class BotStateMachine {
         if (editCmd) {
           const idx = parseInt(editCmd[1], 10) - 1;
           const target = rows[idx];
-          if (!target) return { replyText: tr(`No hay ${apptMode ? 'una cita' : 'un recordatorio'} *${idx + 1}* en esta lista.`, `Ndaipóri *${idx + 1}*.`) + '\n\n' + showList() };
+          if (!target) return { replyText: tr(`No hay ${apptMode ? 'una cita' : 'un recordatorio'} *${idx + 1}* en esta lista.`, `Ndaipóri *${idx + 1}*.`, `Não há ${apptMode ? 'uma consulta' : 'um lembrete'} *${idx + 1}* nesta lista.`, `There's no ${apptMode ? 'appointment' : 'reminder'} *${idx + 1}* in this list.`) + '\n\n' + showList() };
           const editDraft: Partial<ReminderDraft> = {
             id: target.id,
             kind: (target.kind as 'MED' | 'APPOINTMENT') || 'MED',
@@ -4552,15 +5003,25 @@ export class BotStateMachine {
           };
           await updateState('ACTIVE_REMIND_EDIT_PICK', { rdraft: editDraft });
           const opts =
-            target.kind === 'APPOINTMENT'
+            T(target.kind === 'APPOINTMENT'
               ? '*[1]* Nombre/motivo\n*[2]* Fecha y hora\n*[3]* Anticipación del aviso\n*[4]* Desde / hasta cuándo avisar'
               : target.scheduleKind === 'INTERVAL'
                 ? '*[1]* Nombre\n*[2]* Cada cuánto\n*[3]* Última toma\n*[4]* Dosis\n*[5]* Desde / hasta cuándo avisar'
-                : '*[1]* Nombre\n*[2]* Horarios\n*[3]* Dosis\n*[4]* Desde / hasta cuándo avisar';
+                : '*[1]* Nombre\n*[2]* Horarios\n*[3]* Dosis\n*[4]* Desde / hasta cuándo avisar', target.kind === 'APPOINTMENT'
+              ? '*[1]* Nome/motivo\n*[2]* Data e hora\n*[3]* Antecedência do aviso\n*[4]* De / até quando avisar'
+              : target.scheduleKind === 'INTERVAL'
+                ? '*[1]* Nome\n*[2]* A cada quanto tempo\n*[3]* Última dose\n*[4]* Dose\n*[5]* De / até quando avisar'
+                : '*[1]* Nome\n*[2]* Horários\n*[3]* Dose\n*[4]* De / até quando avisar', target.kind === 'APPOINTMENT'
+              ? '*[1]* Name/reason\n*[2]* Date and time\n*[3]* Advance notice\n*[4]* From / until when to remind'
+              : target.scheduleKind === 'INTERVAL'
+                ? '*[1]* Name\n*[2]* How often\n*[3]* Last dose\n*[4]* Dose\n*[5]* From / until when to remind'
+                : '*[1]* Name\n*[2]* Times\n*[3]* Dose\n*[4]* From / until when to remind');
           return {
             replyText:
-              `✏️ *Editando:* ${MedicationReminderService.describeDraft(editDraft)}\n\n` +
-              `¿Qué querés cambiar?\n${opts}\n\n_Escribí *CANCELAR* para dejarlo como está._`,
+              T(`✏️ *Editando:* ${MedicationReminderService.describeDraft(editDraft)}\n\n` +
+              `¿Qué querés cambiar?\n${opts}\n\n_Escribí *CANCELAR* para dejarlo como está._`, `✏️ *Editando:* ${MedicationReminderService.describeDraft(editDraft)}\n\n` +
+              `O que você quer mudar?\n${opts}\n\n_Digite *CANCELAR* para deixar como está._`, `✏️ *Editing:* ${MedicationReminderService.describeDraft(editDraft)}\n\n` +
+              `What do you want to change?\n${opts}\n\n_Type *CANCEL* to leave it as is._`),
           };
         }
 
@@ -4655,8 +5116,10 @@ export class BotStateMachine {
           const isThanks = /graci|aguyj|aguij/i.test(norm(cleanText));
           return {
             replyText:
-              (isThanks ? '¡De nada! 🙂' : '👍') +
-              '\n_Seguí cuando quieras, o escribí *LISTO* para volver al menú._',
+              T((isThanks ? '¡De nada! 🙂' : '👍') +
+              '\n_Seguí cuando quieras, o escribí *LISTO* para volver al menú._', (isThanks ? 'De nada! 🙂' : '👍') +
+              '\n_Continue quando quiser, ou digite *PRONTO* para voltar ao menu._', (isThanks ? 'You\'re welcome! 🙂' : '👍') +
+              '\n_Go on whenever you like, or type *DONE* to go back to the menu._'),
           };
         }
 
@@ -4674,7 +5137,7 @@ export class BotStateMachine {
             const label = pendingStepLabel(state, lang);
             const lower = label.charAt(0).toLowerCase() + label.slice(1);
             return {
-              replyText: `${midQuery}\n\n_(Seguís cargando algo pendiente — ${lower} cuando quieras, o escribí *LISTO* para dejarlo.)_`,
+              replyText: T(`${midQuery}\n\n_(Seguís cargando algo pendiente — ${lower} cuando quieras, o escribí *LISTO* para dejarlo.)_`, `${midQuery}\n\n_(Você ainda tem algo pendente — ${lower} quando quiser, ou digite *PRONTO* para deixar de lado.)_`, `${midQuery}\n\n_(You still have something pending — ${lower} whenever you like, or type *DONE* to drop it.)_`),
             };
           }
         }
@@ -4682,7 +5145,7 @@ export class BotStateMachine {
         if (state === 'ACTIVE_REMIND_EDIT_PICK') {
           if (/^(cancelar|cancel|no|listo)$/i.test(norm(cleanText))) {
             await updateState(reminderHome(draft.kind), { rdraft: null });
-            return { replyText: `👍 No cambié nada. Escribí *VER* para ver ${draft.kind === 'APPOINTMENT' ? 'tus citas' : 'tus recordatorios de medicación'}.` };
+            return { replyText: T(`👍 No cambié nada. Escribí *VER* para ver ${draft.kind === 'APPOINTMENT' ? 'tus citas' : 'tus recordatorios de medicación'}.`, `👍 Não mudei nada. Digite *VER* para ver ${draft.kind === 'APPOINTMENT' ? 'suas consultas' : 'seus lembretes de medicação'}.`, `👍 I didn't change anything. Type *VIEW* to see ${draft.kind === 'APPOINTMENT' ? 'your appointments' : 'your medication reminders'}.`) };
           }
           const isAppt = draft.kind === 'APPOINTMENT';
           const fieldMap: Record<string, string> = isAppt
@@ -4692,7 +5155,7 @@ export class BotStateMachine {
               : { '1': 'ACTIVE_REMIND_NAME', '2': 'ACTIVE_REMIND_SCHED', '3': 'ACTIVE_REMIND_DOSE', '4': 'ACTIVE_REMIND_RANGE' };
           const target = fieldMap[cleanText.trim()];
           if (!target) {
-            return { replyText: `😕 Respondé con el número (*${Object.keys(fieldMap).join('*, *')}*) de lo que querés cambiar, o *CANCELAR*.` };
+            return { replyText: T(`😕 Respondé con el número (*${Object.keys(fieldMap).join('*, *')}*) de lo que querés cambiar, o *CANCELAR*.`, `😕 Responda com o número (*${Object.keys(fieldMap).join('*, *')}*) do que você quer mudar, ou *CANCELAR*.`, `😕 Reply with the number (*${Object.keys(fieldMap).join('*, *')}*) of what you want to change, or *CANCEL*.`) };
           }
           const stepKey = Object.keys(REMIND_STATE).find((k) => REMIND_STATE[k] === target) || '';
           await updateState(target, { rdraft: draft });
@@ -4730,7 +5193,7 @@ export class BotStateMachine {
             return advanceRemind(draft);
           }
           if (await aiAssistStep('sched', cleanText)) return advanceRemind(draft);
-          return { replyText: '😕 No entendí. Respondé *1*–*5*, o escribí los horarios (ej: _"08:00 y 20:00"_).' };
+          return { replyText: T('😕 No entendí. Respondé *1*–*5*, o escribí los horarios (ej: _"08:00 y 20:00"_).', '😕 Não entendi. Responda *1*–*5*, ou digite os horários (ex: _"08:00 e 20:00"_).', '😕 I didn\'t understand. Reply *1*–*5*, or type the times (e.g. _"08:00 and 20:00"_).') };
         }
 
         if (state === 'ACTIVE_REMIND_LAST') {
@@ -4769,10 +5232,16 @@ export class BotStateMachine {
             draft.rangeAsked = false;
             return {
               replyText:
-                `😕 No entendí las fechas.\n\n` +
+                T(`😕 No entendí las fechas.\n\n` +
                 (draft.kind === 'APPOINTMENT'
                   ? `Probá con _"del 01/10/2026 al 14/10/2026"_ o _"hasta el 14 de octubre"_.\n_O escribí *LISTO* para los avisos normales._`
-                  : `Probá con _"desde hoy por 7 días"_, _"del 01/10/2026 al 31/10/2026"_ o _"hasta el 30 de abril"_.\n_O escribí *SIEMPRE* si no tiene fecha de fin._`),
+                  : `Probá con _"desde hoy por 7 días"_, _"del 01/10/2026 al 31/10/2026"_ o _"hasta el 30 de abril"_.\n_O escribí *SIEMPRE* si no tiene fecha de fin._`), `😕 Não entendi as datas.\n\n` +
+                (draft.kind === 'APPOINTMENT'
+                  ? `Tente _"de 01/10/2026 a 14/10/2026"_ ou _"até 14 de outubro"_.\n_Ou digite *PRONTO* para os avisos normais._`
+                  : `Tente _"a partir de hoje por 7 dias"_, _"de 01/10/2026 a 31/10/2026"_ ou _"até 30 de abril"_.\n_Ou digite *SEMPRE* se não tiver data de término._`), `😕 I didn't understand the dates.\n\n` +
+                (draft.kind === 'APPOINTMENT'
+                  ? `Try _"from 01/10/2026 to 14/10/2026"_ or _"until October 14"_.\n_Or type *DONE* for the usual reminders._`
+                  : `Try _"starting today for 7 days"_, _"from 01/10/2026 to 31/10/2026"_ or _"until April 30"_.\n_Or type *ALWAYS* if it has no end date._`)),
             };
           }
           draft.startsAt = range.fromYmd ? ymdToDate(range.fromYmd).toISOString() : undefined;
@@ -4797,7 +5266,7 @@ export class BotStateMachine {
               draft.whenPendingDate = undefined;
               return advanceRemind(draft);
             }
-            return { replyText: '📅 ¿A qué hora? (ej: _"14:30"_, _"3 de la tarde"_, _"9hs"_)' };
+            return { replyText: T('📅 ¿A qué hora? (ej: _"14:30"_, _"3 de la tarde"_, _"9hs"_)', '📅 Que horas? (ex: _"14:30"_, _"3 da tarde"_, _"9h"_)', '📅 What time? (e.g. _"14:30"_, _"3 pm"_, _"9am"_)') };
           }
           // Tolerante: quizá dio solo la hora, solo la fecha, "3 de la tarde", "15hs", "el 20".
           const w = MedicationReminderService.resolveWhen(cleanText);
@@ -4810,14 +5279,14 @@ export class BotStateMachine {
             draft.whenPendingDate = w.dateKey;
             await updateState('ACTIVE_REMIND_WHEN', { rdraft: draft });
             const dm = w.dateKey.split('-');
-            return { replyText: `📅 Anotado el *${dm[2]}/${dm[1]}*. ¿A qué hora? (ej: _"14:30"_, _"3 de la tarde"_)` };
+            return { replyText: T(`📅 Anotado el *${dm[2]}/${dm[1]}*. ¿A qué hora? (ej: _"14:30"_, _"3 de la tarde"_)`, `📅 Anotado: dia *${dm[2]}/${dm[1]}*. Que horas? (ex: _"14:30"_, _"3 da tarde"_)`, `📅 Got it: *${dm[2]}/${dm[1]}*. What time? (e.g. _"14:30"_, _"3 pm"_)`) };
           }
           if (w.hadTime && !w.hadDate) {
             // (no debería pasar: resolveWhen asume hoy) — pedimos la fecha
-            return { replyText: '📅 ¿Qué día? (ej: _"mañana"_, _"el 20/10"_, _"el viernes"_)' };
+            return { replyText: T('📅 ¿Qué día? (ej: _"mañana"_, _"el 20/10"_, _"el viernes"_)', '📅 Que dia? (ex: _"amanhã"_, _"dia 20/10"_, _"na sexta"_)', '📅 What day? (e.g. _"tomorrow"_, _"on 20/10"_, _"on Friday"_)') };
           }
           if (await aiAssistStep('when', cleanText)) return advanceRemind(draft);
-          return { replyText: '📅 No entendí la fecha/hora. Probá: _"mañana 9:00"_, _"15/10 a las 14:30"_, _"el lunes 10:00"_, _"hoy a las 3 de la tarde"_.' };
+          return { replyText: T('📅 No entendí la fecha/hora. Probá: _"mañana 9:00"_, _"15/10 a las 14:30"_, _"el lunes 10:00"_, _"hoy a las 3 de la tarde"_.', '📅 Não entendi a data/hora. Tente: _"amanhã 9:00"_, _"15/10 às 14:30"_, _"segunda 10:00"_, _"hoje às 3 da tarde"_.', '📅 I didn\'t understand the date/time. Try: _"tomorrow 9:00"_, _"15/10 at 14:30"_, _"Monday 10:00"_, _"today at 3 pm"_.') };
         }
 
         if (state === 'ACTIVE_REMIND_LEAD') {
@@ -4859,7 +5328,7 @@ export class BotStateMachine {
         if (state === 'ACTIVE_REMIND_CONFIRM') {
           if (isNegative(cleanText)) {
             await updateState(reminderHome(draft.kind), { rdraft: null });
-            return { replyText: `👍 Descartado. Dictame de nuevo ${draft.kind === 'APPOINTMENT' ? 'la cita' : 'el medicamento y su horario'}, o *LISTO* para volver al menú.` };
+            return { replyText: T(`👍 Descartado. Dictame de nuevo ${draft.kind === 'APPOINTMENT' ? 'la cita' : 'el medicamento y su horario'}, o *LISTO* para volver al menú.`, `👍 Descartado. Me dite de novo ${draft.kind === 'APPOINTMENT' ? 'a consulta' : 'o medicamento e o horário'}, ou *PRONTO* para voltar ao menu.`, `👍 Discarded. Tell me again ${draft.kind === 'APPOINTMENT' ? 'the appointment' : 'the medication and its schedule'}, or *DONE* to go back to the menu.`) };
           }
           if (!isAffirmative(cleanText)) {
             // ¿Una consulta en medio de la confirmación? Respondela sin perder el borrador.
@@ -4867,12 +5336,12 @@ export class BotStateMachine {
             if (q2) {
               return {
                 replyText:
-                  `${q2}\n\n———\n📋 *Y tu recordatorio pendiente de confirmar:*\n${MedicationReminderService.describeDraft(draft)}\n*[1]* Sí, guardar   *[2]* No`,
+                  T(`${q2}\n\n———\n📋 *Y tu recordatorio pendiente de confirmar:*\n${MedicationReminderService.describeDraft(draft)}\n*[1]* Sí, guardar   *[2]* No`, `${q2}\n\n———\n📋 *E seu lembrete pendente de confirmação:*\n${MedicationReminderService.describeDraft(draft)}\n*[1]* Sim, salvar   *[2]* Não`, `${q2}\n\n———\n📋 *And your reminder pending confirmation:*\n${MedicationReminderService.describeDraft(draft)}\n*[1]* Yes, save   *[2]* No`),
               };
             }
             return {
               replyText:
-                `📋 *Confirmá ${draft.kind === 'APPOINTMENT' ? 'la cita' : 'el recordatorio de medicación'}:*\n\n${MedicationReminderService.describeDraft(draft)}\n\n*[1]* Sí, guardar   *[2]* No`,
+                T(`📋 *Confirmá ${draft.kind === 'APPOINTMENT' ? 'la cita' : 'el recordatorio de medicación'}:*\n\n${MedicationReminderService.describeDraft(draft)}\n\n*[1]* Sí, guardar   *[2]* No`, `📋 *Confirme ${draft.kind === 'APPOINTMENT' ? 'a consulta' : 'o lembrete de medicação'}:*\n\n${MedicationReminderService.describeDraft(draft)}\n\n*[1]* Sim, salvar   *[2]* Não`, `📋 *Confirm ${draft.kind === 'APPOINTMENT' ? 'the appointment' : 'the medication reminder'}:*\n\n${MedicationReminderService.describeDraft(draft)}\n\n*[1]* Yes, save   *[2]* No`),
             };
           }
           if (draft.id) {
@@ -4882,7 +5351,7 @@ export class BotStateMachine {
             return {
               replyText:
                 `✅ *Actualizado.*\n\n${MedicationReminderService.describeDraft(draft)}\n\n` +
-                `_${tr(`*VER* para ver ${draft.kind === 'APPOINTMENT' ? 'tus citas' : 'tus recordatorios de medicación'}, o *LISTO* para el menú.`, '*VER* rehecha hag̃ua opavave.')}_`,
+                `_${tr(`*VER* para ver ${draft.kind === 'APPOINTMENT' ? 'tus citas' : 'tus recordatorios de medicación'}, o *LISTO* para el menú.`, '*VER* rehecha hag̃ua opavave.', `*VER* para ver ${draft.kind === 'APPOINTMENT' ? 'suas consultas' : 'seus lembretes de medicação'}, ou *PRONTO* para o menu.`, `*VIEW* to see ${draft.kind === 'APPOINTMENT' ? 'your appointments' : 'your medication reminders'}, or *DONE* for the menu.`)}_`,
             };
           }
           await MedicationReminderService.createFromDraft(user.id, draft);
@@ -4893,30 +5362,72 @@ export class BotStateMachine {
             draft.kind === 'MED'
               ? medicationConflicts([{ name: draft.medication || '', source: 'manual', addedAt: '' }], user.severeAllergies, user.contraindicatedMeds)
               : [];
-          const dur = draft.endsAt
+          const dur = T(draft.endsAt
             ? ` Se desactiva solo el ${new Date(draft.endsAt).toLocaleDateString('es-PY', { timeZone: config.timezone, day: '2-digit', month: '2-digit' })}.`
-            : '';
+            : '', draft.endsAt
+            ? ` Ele se desativa sozinho em ${new Date(draft.endsAt).toLocaleDateString('pt-BR', { timeZone: config.timezone, day: '2-digit', month: '2-digit' })}.`
+            : '', draft.endsAt
+            ? ` It turns off automatically on ${new Date(draft.endsAt).toLocaleDateString('en-GB', { timeZone: config.timezone, day: '2-digit', month: '2-digit' })}.`
+            : '');
           const howMed =
-            draft.scheduleKind === 'INTERVAL'
+            T(draft.scheduleKind === 'INTERVAL'
               ? `Te aviso ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} antes y a la hora. Cuando la tomes escribí *YA TOMÉ* y recalculo la próxima.${dur}`
-              : `Te aviso ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} antes y a la hora, todos los días.${dur}`;
+              : `Te aviso ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} antes y a la hora, todos los días.${dur}`, draft.scheduleKind === 'INTERVAL'
+              ? `Vou te avisar ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} antes e na hora. Quando tomar, digite *JÁ TOMEI* e eu recalculo a próxima.${dur}`
+              : `Vou te avisar ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} antes e na hora, todos os dias.${dur}`, draft.scheduleKind === 'INTERVAL'
+              ? `I'll remind you ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} before and right on time. When you take it, type *I TOOK IT* and I'll recalculate the next one.${dur}`
+              : `I'll remind you ${MedicationReminderService.leadLabel(draft.leadMinutes ?? 10)} before and right on time, every day.${dur}`);
           const apptLead = draft.leadMinutes ?? 60;
           const how =
-            draft.kind === 'APPOINTMENT'
+            T(draft.kind === 'APPOINTMENT'
               ? apptLead > 10
                 ? `Te aviso ${MedicationReminderService.leadLabel(apptLead)} antes, y de nuevo 10 minutos antes.`
                 : `Te aviso ${MedicationReminderService.leadLabel(apptLead)} antes.`
-              : howMed;
+              : howMed, draft.kind === 'APPOINTMENT'
+              ? apptLead > 10
+                ? `Vou te avisar ${MedicationReminderService.leadLabel(apptLead)} antes, e de novo 10 minutos antes.`
+                : `Vou te avisar ${MedicationReminderService.leadLabel(apptLead)} antes.`
+              : howMed, draft.kind === 'APPOINTMENT'
+              ? apptLead > 10
+                ? `I'll remind you ${MedicationReminderService.leadLabel(apptLead)} before, and again 10 minutes before.`
+                : `I'll remind you ${MedicationReminderService.leadLabel(apptLead)} before.`
+              : howMed);
           return {
             replyText:
-              `✅ *¡Guardado en tu bóveda!*\n\n${MedicationReminderService.describeDraft(draft)}\n${how}\n` +
+              T(`✅ *¡Guardado en tu bóveda!*\n\n${MedicationReminderService.describeDraft(draft)}\n${how}\n` +
               (conflicts.length ? `\n⚠️ ${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
               `\n_${tr(
                 draft.kind === 'APPOINTMENT'
                   ? 'Dictame otra cita, escribí *VER* para ver todas tus citas, o *LISTO* para volver al menú.'
                   : 'Dictame otro medicamento, escribí *VER* para ver todos tus recordatorios de medicación, o *LISTO* para volver al menú.',
-                'Emoĩ ambue, ehai *VER* rehecha hag̃ua opavave, térã *LISTO*.'
-              )}_`,
+                'Emoĩ ambue, ehai *VER* rehecha hag̃ua opavave, térã *LISTO*.', draft.kind === 'APPOINTMENT'
+                  ? 'Dite outra consulta, escreva *VER* para ver todas as suas consultas, ou *PRONTO* para voltar ao menu.'
+                  : 'Dite outro medicamento, escreva *VER* para ver todos os seus lembretes de medicação, ou *PRONTO* para voltar ao menu.', draft.kind === 'APPOINTMENT'
+                  ? 'Dictate another appointment, type *VIEW* to see all your appointments, or *DONE* to go back to the menu.'
+                  : 'Dictate another medication, type *VIEW* to see all your medication reminders, or *DONE* to go back to the menu.'
+              )}_`, `✅ *Salvo no seu cofre!*\n\n${MedicationReminderService.describeDraft(draft)}\n${how}\n` +
+              (conflicts.length ? `\n⚠️ ${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
+              `\n_${tr(
+                draft.kind === 'APPOINTMENT'
+                  ? 'Dictame otra cita, escribí *VER* para ver todas tus citas, o *LISTO* para volver al menú.'
+                  : 'Dictame otro medicamento, escribí *VER* para ver todos tus recordatorios de medicación, o *LISTO* para volver al menú.',
+                'Emoĩ ambue, ehai *VER* rehecha hag̃ua opavave, térã *LISTO*.', draft.kind === 'APPOINTMENT'
+                  ? 'Dite outra consulta, escreva *VER* para ver todas as suas consultas, ou *PRONTO* para voltar ao menu.'
+                  : 'Dite outro medicamento, escreva *VER* para ver todos os seus lembretes de medicação, ou *PRONTO* para voltar ao menu.', draft.kind === 'APPOINTMENT'
+                  ? 'Dictate another appointment, type *VIEW* to see all your appointments, or *DONE* to go back to the menu.'
+                  : 'Dictate another medication, type *VIEW* to see all your medication reminders, or *DONE* to go back to the menu.'
+              )}_`, `✅ *Saved to your vault!*\n\n${MedicationReminderService.describeDraft(draft)}\n${how}\n` +
+              (conflicts.length ? `\n⚠️ ${conflicts.map((c) => `• ${c}`).join('\n')}\n` : '') +
+              `\n_${tr(
+                draft.kind === 'APPOINTMENT'
+                  ? 'Dictame otra cita, escribí *VER* para ver todas tus citas, o *LISTO* para volver al menú.'
+                  : 'Dictame otro medicamento, escribí *VER* para ver todos tus recordatorios de medicación, o *LISTO* para volver al menú.',
+                'Emoĩ ambue, ehai *VER* rehecha hag̃ua opavave, térã *LISTO*.', draft.kind === 'APPOINTMENT'
+                  ? 'Dite outra consulta, escreva *VER* para ver todas as suas consultas, ou *PRONTO* para voltar ao menu.'
+                  : 'Dite outro medicamento, escreva *VER* para ver todos os seus lembretes de medicação, ou *PRONTO* para voltar ao menu.', draft.kind === 'APPOINTMENT'
+                  ? 'Dictate another appointment, type *VIEW* to see all your appointments, or *DONE* to go back to the menu.'
+                  : 'Dictate another medication, type *VIEW* to see all your medication reminders, or *DONE* to go back to the menu.'
+              )}_`),
           };
         }
 
@@ -4931,7 +5442,7 @@ export class BotStateMachine {
           orderBy: { isPrimary: 'desc' },
         });
 
-        return (
+        return T((
           `✏️ *Modificación de Datos de Perfil*\n\n` +
           `¿Qué dato querés modificar?\n\n` +
           `*[1]* 👥 *Contacto de Emergencia*\n` +
@@ -4947,7 +5458,39 @@ export class BotStateMachine {
           `*[10]* 💊 *Quitar un medicamento de mi lista*\n\n` +
           `👉 *Elegí una opción (1 al 10)* o decime directamente qué querés cambiar o borrar (también podés mandar un audio).\n` +
           `_Escribí *SALIR* para volver al menú principal._`
-        );
+        ), (
+          `✏️ *Alteração de Dados do Perfil*\n\n` +
+          `Qual dado você quer alterar?\n\n` +
+          `*[1]* 👥 *Contato de Emergência*\n` +
+          (contact ? `   _Atual: ${contact.fullName} (${contact.phoneNumber})_\n` : '') +
+          `*[2]* 📧 *E-mail*\n` +
+          `*[3]* 📍 *Endereço / Domicílio*\n` +
+          `*[4]* ⚠️ *Alergias Graves*\n` +
+          `*[5]* 🩺 *Condições Médicas*\n` +
+          `*[6]* 👤 *Nome Completo ou Documento*\n` +
+          `*[7]* 🩸 *Tipo Sanguíneo*\n` +
+          `*[8]* ✍️ *Outra alteração livre*\n` +
+          `*[9]* 🗑️ *Apagar um exame ou uma receita*\n` +
+          `*[10]* 💊 *Remover um medicamento da minha lista*\n\n` +
+          `👉 *Escolha uma opção (1 a 10)* ou me diga diretamente o que você quer alterar ou apagar (também pode mandar um áudio).\n` +
+          `_Digite *SAIR* para voltar ao menu principal._`
+        ), (
+          `✏️ *Edit Profile Details*\n\n` +
+          `Which detail do you want to change?\n\n` +
+          `*[1]* 👥 *Emergency Contact*\n` +
+          (contact ? `   _Current: ${contact.fullName} (${contact.phoneNumber})_\n` : '') +
+          `*[2]* 📧 *Email*\n` +
+          `*[3]* 📍 *Address / Home*\n` +
+          `*[4]* ⚠️ *Severe Allergies*\n` +
+          `*[5]* 🩺 *Medical Conditions*\n` +
+          `*[6]* 👤 *Full Name or ID Card*\n` +
+          `*[7]* 🩸 *Blood Type*\n` +
+          `*[8]* ✍️ *Other change*\n` +
+          `*[9]* 🗑️ *Delete a test result or a prescription*\n` +
+          `*[10]* 💊 *Remove a medication from my list*\n\n` +
+          `👉 *Choose an option (1 to 10)* or just tell me what you want to change or delete (you can also send a voice message).\n` +
+          `_Type *EXIT* to go back to the main menu._`
+        ));
       };
 
       // Helper: Procesador universal de actualización de perfil
@@ -4969,13 +5512,15 @@ export class BotStateMachine {
             await updateState('ACTIVE_MEMBER', {});
             return {
               replyText:
-                `✅ Saqué de tu medicación: *${removed.join(', ')}*\n\n` +
-                `_Escribí *MENU* para ver las opciones principales._`,
+                T(`✅ Saqué de tu medicación: *${removed.join(', ')}*\n\n` +
+                `_Escribí *MENU* para ver las opciones principales._`, `✅ Removi da sua medicação: *${removed.join(', ')}*\n\n` +
+                `_Digite *MENU* para ver as opções principais._`, `✅ Removed from your medication: *${removed.join(', ')}*\n\n` +
+                `_Type *MENU* to see the main options._`),
             };
           }
           if (!silentFallback) {
             return {
-              replyText: `No encontré "*${stopMatch[1].trim()}*" en tu lista de medicación activa. Escribí *4* para ver tu perfil médico.`,
+              replyText: T(`No encontré "*${stopMatch[1].trim()}*" en tu lista de medicación activa. Escribí *4* para ver tu perfil médico.`, `Não encontrei "*${stopMatch[1].trim()}*" na sua lista de medicação ativa. Digite *4* para ver seu perfil médico.`, `I couldn't find "*${stopMatch[1].trim()}*" in your active medication list. Type *4* to see your medical profile.`),
             };
           }
         }
@@ -4993,11 +5538,19 @@ export class BotStateMachine {
             });
             return {
               replyText:
-                `👥 *Modificar Contacto de Emergencia*\n\n` +
+                T(`👥 *Modificar Contacto de Emergencia*\n\n` +
                 (cur ? `Contacto actual: *${cur.fullName}* (${cur.phoneNumber})\n\n` : '') +
                 `👉 Indicame el *Nombre* y *Teléfono* del nuevo contacto de emergencia (podés escribirlo o enviar un audio).\n` +
                 `_Ejemplo: "María López 0981123456"_\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `👥 *Alterar Contato de Emergência*\n\n` +
+                (cur ? `Contato atual: *${cur.fullName}* (${cur.phoneNumber})\n\n` : '') +
+                `👉 Me informe o *Nome* e o *Telefone* do novo contato de emergência (você pode escrever ou enviar um áudio).\n` +
+                `_Exemplo: "María López 0981123456"_\n\n` +
+                `_Digite *SAIR* para cancelar._`, `👥 *Change Emergency Contact*\n\n` +
+                (cur ? `Current contact: *${cur.fullName}* (${cur.phoneNumber})\n\n` : '') +
+                `👉 Tell me the *Name* and *Phone* of the new emergency contact (you can type it or send a voice message).\n` +
+                `_Example: "María López 0981123456"_\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
 
@@ -5015,12 +5568,22 @@ export class BotStateMachine {
             await updateState('ACTIVE_MEMBER', {});
             return {
               replyText:
-                `✅ *Contacto de emergencia actualizado con éxito:*\n\n` +
+                T(`✅ *Contacto de emergencia actualizado con éxito:*\n\n` +
                 `👤 *Nombre:* ${parsed.contactName}\n` +
                 `📞 *Teléfono:* ${parsed.contactPhone}\n` +
                 (parsed.contactRelationship ? `🤝 *Relación:* ${parsed.contactRelationship}\n` : '') +
                 `\n_Tu perfil público de rescate ya refleja este cambio._\n\n` +
-                `_Escribí *MENU* para ver las opciones principales._`,
+                `_Escribí *MENU* para ver las opciones principales._`, `✅ *Contato de emergência atualizado com sucesso:*\n\n` +
+                `👤 *Nome:* ${parsed.contactName}\n` +
+                `📞 *Telefone:* ${parsed.contactPhone}\n` +
+                (parsed.contactRelationship ? `🤝 *Relação:* ${parsed.contactRelationship}\n` : '') +
+                `\n_Seu perfil público de resgate já reflete esta alteração._\n\n` +
+                `_Digite *MENU* para ver as opções principais._`, `✅ *Emergency contact updated successfully:*\n\n` +
+                `👤 *Name:* ${parsed.contactName}\n` +
+                `📞 *Phone:* ${parsed.contactPhone}\n` +
+                (parsed.contactRelationship ? `🤝 *Relationship:* ${parsed.contactRelationship}\n` : '') +
+                `\n_Your public rescue profile already reflects this change._\n\n` +
+                `_Type *MENU* to see the main options._`),
             };
           }
 
@@ -5028,9 +5591,13 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_CONTACT', { editPendingName: parsed.contactName });
             return {
               replyText:
-                `👤 *Contacto:* ${parsed.contactName}\n\n` +
+                T(`👤 *Contacto:* ${parsed.contactName}\n\n` +
                 `📞 Por favor indicame su *número de teléfono* (ej: 0981123456) para guardarlo:\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `👤 *Contato:* ${parsed.contactName}\n\n` +
+                `📞 Por favor, me informe o *número de telefone* dessa pessoa (ex: 0981123456) para salvar:\n\n` +
+                `_Digite *SAIR* para cancelar._`, `👤 *Contact:* ${parsed.contactName}\n\n` +
+                `📞 Please give me their *phone number* (e.g. 0981123456) so I can save it:\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
 
@@ -5047,19 +5614,31 @@ export class BotStateMachine {
               await updateState('ACTIVE_MEMBER', {});
               return {
                 replyText:
-                  `✅ *Teléfono de emergencia actualizado con éxito:*\n\n` +
+                  T(`✅ *Teléfono de emergencia actualizado con éxito:*\n\n` +
                   `👤 *Nombre:* ${cur.fullName}\n` +
                   `📞 *Teléfono:* ${parsed.contactPhone}\n\n` +
                   `_Tu perfil público de rescate ya refleja este cambio._\n\n` +
-                  `_Escribí *MENU* para ver las opciones principales._`,
+                  `_Escribí *MENU* para ver las opciones principales._`, `✅ *Telefone de emergência atualizado com sucesso:*\n\n` +
+                  `👤 *Nome:* ${cur.fullName}\n` +
+                  `📞 *Telefone:* ${parsed.contactPhone}\n\n` +
+                  `_Seu perfil público de resgate já reflete esta alteração._\n\n` +
+                  `_Digite *MENU* para ver as opções principais._`, `✅ *Emergency phone updated successfully:*\n\n` +
+                  `👤 *Name:* ${cur.fullName}\n` +
+                  `📞 *Phone:* ${parsed.contactPhone}\n\n` +
+                  `_Your public rescue profile already reflects this change._\n\n` +
+                  `_Type *MENU* to see the main options._`),
               };
             }
             await updateState('ACTIVE_EDIT_CONTACT', { editPendingPhone: parsed.contactPhone });
             return {
               replyText:
-                `📞 *Teléfono:* ${parsed.contactPhone}\n\n` +
+                T(`📞 *Teléfono:* ${parsed.contactPhone}\n\n` +
                 `👉 Por favor decime el *Nombre y Apellido* de esta persona:\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `📞 *Telefone:* ${parsed.contactPhone}\n\n` +
+                `👉 Por favor, me diga o *Nome e Sobrenome* desta pessoa:\n\n` +
+                `_Digite *SAIR* para cancelar._`, `📞 *Phone:* ${parsed.contactPhone}\n\n` +
+                `👉 Please tell me this person's *First and Last Name*:\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
         }
@@ -5070,10 +5649,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_EMAIL', {});
             return {
               replyText:
-                `📧 *Modificar Correo Electrónico*\n\n` +
+                T(`📧 *Modificar Correo Electrónico*\n\n` +
                 `Correo actual: *${user.email || 'Sin asignar'}*\n\n` +
                 `👉 Escribí tu nueva dirección de correo electrónico (ej: tu-nombre@gmail.com).\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `📧 *Alterar E-mail*\n\n` +
+                `E-mail atual: *${user.email || 'Não informado'}*\n\n` +
+                `👉 Digite seu novo endereço de e-mail (ex: seu-nome@gmail.com).\n\n` +
+                `_Digite *SAIR* para cancelar._`, `📧 *Change Email*\n\n` +
+                `Current email: *${user.email || 'Not set'}*\n\n` +
+                `👉 Type your new email address (e.g. your-name@gmail.com).\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           await prisma.user.update({
@@ -5083,9 +5668,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Correo electrónico actualizado con éxito:*\n` +
+              T(`✅ *Correo electrónico actualizado con éxito:*\n` +
               `📧 ${parsed.value}\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *E-mail atualizado com sucesso:*\n` +
+              `📧 ${parsed.value}\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *Email updated successfully:*\n` +
+              `📧 ${parsed.value}\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5095,10 +5684,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_ADDRESS', {});
             return {
               replyText:
-                `📍 *Modificar Dirección / Domicilio*\n\n` +
+                T(`📍 *Modificar Dirección / Domicilio*\n\n` +
                 `Dirección actual: *${user.address || 'Sin asignar'}*\n\n` +
                 `👉 Escribí tu nueva dirección o domicilio (ej: Avda. España 1234 c/ Brasil, Asunción).\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `📍 *Alterar Endereço / Domicílio*\n\n` +
+                `Endereço atual: *${user.address || 'Não informado'}*\n\n` +
+                `👉 Digite seu novo endereço (ex: Avda. España 1234 c/ Brasil, Asunción).\n\n` +
+                `_Digite *SAIR* para cancelar._`, `📍 *Change Address*\n\n` +
+                `Current address: *${user.address || 'Not set'}*\n\n` +
+                `👉 Type your new address (e.g. Avda. España 1234 c/ Brasil, Asunción).\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           await prisma.user.update({
@@ -5108,9 +5703,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Dirección actualizada con éxito:*\n` +
+              T(`✅ *Dirección actualizada con éxito:*\n` +
               `📍 ${parsed.value}\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Endereço atualizado com sucesso:*\n` +
+              `📍 ${parsed.value}\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *Address updated successfully:*\n` +
+              `📍 ${parsed.value}\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5120,10 +5719,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_ALLERGY', {});
             return {
               replyText:
-                `⚠️ *Modificar Alergias Severas*\n\n` +
+                T(`⚠️ *Modificar Alergias Severas*\n\n` +
                 `Alergias actuales: *${user.severeAllergies || 'Ninguna declarada'}*\n\n` +
                 `👉 Escribí a qué medicamentos o sustancias tenés alergia (o "Ninguna").\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `⚠️ *Alterar Alergias Graves*\n\n` +
+                `Alergias atuais: *${user.severeAllergies || 'Nenhuma declarada'}*\n\n` +
+                `👉 Digite a quais medicamentos ou substâncias você tem alergia (ou "Nenhuma").\n\n` +
+                `_Digite *SAIR* para cancelar._`, `⚠️ *Change Severe Allergies*\n\n` +
+                `Current allergies: *${user.severeAllergies || 'None declared'}*\n\n` +
+                `👉 Type which medications or substances you're allergic to (or "None").\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           await prisma.user.update({
@@ -5133,10 +5738,16 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Alergias actualizadas en tiempo real:*\n` +
+              T(`✅ *Alergias actualizadas en tiempo real:*\n` +
               `⚠️ ${parsed.value}\n\n` +
               `Tu perfil público de rescate ya refleja este cambio.\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Alergias atualizadas em tempo real:*\n` +
+              `⚠️ ${parsed.value}\n\n` +
+              `Seu perfil público de resgate já reflete esta alteração.\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *Allergies updated in real time:*\n` +
+              `⚠️ ${parsed.value}\n\n` +
+              `Your public rescue profile already reflects this change.\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5146,10 +5757,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_BLOOD', {});
             return {
               replyText:
-                `🩸 *Modificar Grupo Sanguíneo*\n\n` +
+                T(`🩸 *Modificar Grupo Sanguíneo*\n\n` +
                 `Grupo actual: *${user.bloodType || 'Sin registrar'}*\n\n` +
                 `👉 Escribí tu grupo sanguíneo (ej: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `🩸 *Alterar Tipo Sanguíneo*\n\n` +
+                `Tipo atual: *${user.bloodType || 'Não registrado'}*\n\n` +
+                `👉 Digite seu tipo sanguíneo (ex: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+                `_Digite *SAIR* para cancelar._`, `🩸 *Change Blood Type*\n\n` +
+                `Current blood type: *${user.bloodType || 'Not recorded'}*\n\n` +
+                `👉 Type your blood type (e.g. *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           await prisma.user.update({
@@ -5159,9 +5776,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Grupo sanguíneo actualizado con éxito:*\n` +
+              T(`✅ *Grupo sanguíneo actualizado con éxito:*\n` +
               `🩸 ${parsed.value}\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Tipo sanguíneo atualizado com sucesso:*\n` +
+              `🩸 ${parsed.value}\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *Blood type updated successfully:*\n` +
+              `🩸 ${parsed.value}\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5171,10 +5792,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_IDENTITY', {});
             return {
               replyText:
-                `👤 *Modificar Nombre Completo*\n\n` +
+                T(`👤 *Modificar Nombre Completo*\n\n` +
                 `Nombre actual: *${user.fullName || 'Sin registrar'}*\n\n` +
                 `👉 Escribí tu nombre completo correcto.\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `👤 *Alterar Nome Completo*\n\n` +
+                `Nome atual: *${user.fullName || 'Não registrado'}*\n\n` +
+                `👉 Digite seu nome completo correto.\n\n` +
+                `_Digite *SAIR* para cancelar._`, `👤 *Change Full Name*\n\n` +
+                `Current name: *${user.fullName || 'Not recorded'}*\n\n` +
+                `👉 Type your correct full name.\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           const cleanName = parsed.value.replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -5185,9 +5812,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Nombre corregido con éxito:*\n` +
+              T(`✅ *Nombre corregido con éxito:*\n` +
               `👤 ${cleanName}\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Nome corrigido com sucesso:*\n` +
+              `👤 ${cleanName}\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *Name corrected successfully:*\n` +
+              `👤 ${cleanName}\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5197,10 +5828,16 @@ export class BotStateMachine {
             await updateState('ACTIVE_EDIT_IDENTITY', {});
             return {
               replyText:
-                `👤 *Modificar Cédula de Identidad*\n\n` +
+                T(`👤 *Modificar Cédula de Identidad*\n\n` +
                 `Cédula actual: *${user.ciNumber || 'Sin registrar'}*\n\n` +
                 `👉 Escribí tu número de cédula (sólo dígitos).\n\n` +
-                `_Escribí *SALIR* para cancelar._`,
+                `_Escribí *SALIR* para cancelar._`, `👤 *Alterar Documento de Identidade*\n\n` +
+                `Documento atual: *${user.ciNumber || 'Não registrado'}*\n\n` +
+                `👉 Digite o número do seu documento (só dígitos).\n\n` +
+                `_Digite *SAIR* para cancelar._`, `👤 *Change ID Card*\n\n` +
+                `Current ID card: *${user.ciNumber || 'Not recorded'}*\n\n` +
+                `👉 Type your ID card number (digits only).\n\n` +
+                `_Type *EXIT* to cancel._`),
             };
           }
           await prisma.user.update({
@@ -5210,9 +5847,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Cédula de identidad corregida con éxito:*\n` +
+              T(`✅ *Cédula de identidad corregida con éxito:*\n` +
               `🪪 ${parsed.value}\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Documento de identidade corrigido com sucesso:*\n` +
+              `🪪 ${parsed.value}\n\n` +
+              `_Digite *MENU* para ver as opções principais._`, `✅ *ID card corrected successfully:*\n` +
+              `🪪 ${parsed.value}\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5225,9 +5866,13 @@ export class BotStateMachine {
             await updateState('ACTIVE_MEMBER', {});
             return {
               replyText:
-                `✅ *Condiciones médicas actualizadas${remove ? ` — se sacó "${label}"` : ` — se agregó "${label}"`}:*\n\n` +
+                T(`✅ *Condiciones médicas actualizadas${remove ? ` — se sacó "${label}"` : ` — se agregó "${label}"`}:*\n\n` +
                 (next.length ? next.map((c) => `• ${c}`).join('\n') : '_Ninguna declarada_') +
-                `\n\n_Escribí *MENU* para ver las opciones principales._`,
+                `\n\n_Escribí *MENU* para ver las opciones principales._`, `✅ *Condições médicas atualizadas${remove ? ` — removido "${label}"` : ` — adicionado "${label}"`}:*\n\n` +
+                (next.length ? next.map((c) => `• ${c}`).join('\n') : '_Nenhuma declarada_') +
+                `\n\n_Digite *MENU* para ver as opções principais._`, `✅ *Medical conditions updated${remove ? ` — removed "${label}"` : ` — added "${label}"`}:*\n\n` +
+                (next.length ? next.map((c) => `• ${c}`).join('\n') : '_None declared_') +
+                `\n\n_Type *MENU* to see the main options._`),
             };
           }
         }
@@ -5237,8 +5882,10 @@ export class BotStateMachine {
         await updateState('ACTIVE_EDIT_MENU', {});
         return {
           replyText:
-            `🤔 No pude identificar qué dato específico deseás modificar.\n\n` +
-            (await getEditMenuText()),
+            T(`🤔 No pude identificar qué dato específico deseás modificar.\n\n` +
+            (await getEditMenuText()), `🤔 Não consegui identificar qual dado específico você deseja alterar.\n\n` +
+            (await getEditMenuText()), `🤔 I couldn't tell which specific detail you want to change.\n\n` +
+            (await getEditMenuText())),
         };
       };
 
@@ -5261,19 +5908,19 @@ export class BotStateMachine {
             return {
               replyText: tr(
                 `🗑️ *Listo, borré ${rows.length === 1 ? `"${rows[0].title}"` : `${rows.length} documentos`}.*\nTe quedan ${left} guardado(s).\n\n_Escribí *MENU* para ver las opciones._`,
-                `🗑️ *Oĩma.* Opyta ${left}.\n\n_Ehai *MENU*._`
+                `🗑️ *Oĩma.* Opyta ${left}.\n\n_Ehai *MENU*._`, `🗑️ *Pronto, apaguei ${rows.length === 1 ? `"${rows[0].title}"` : `${rows.length} documentos`}.*\nRestam ${left} salvo(s).\n\n_Escreva *MENU* para ver as opções._`, `🗑️ *Done, I deleted ${rows.length === 1 ? `"${rows[0].title}"` : `${rows.length} documents`}.*\nYou have ${left} saved left.\n\n_Type *MENU* to see the options._`
               ),
             };
           }
           await updateState('ACTIVE_MEMBER', { delDocs: null, delPick: null });
-          return { replyText: tr('👍 No borré nada.\n\n_Escribí *MENU* para ver las opciones._', "👍 Nda'ipe'ái mba'eve.") };
+          return { replyText: tr('👍 No borré nada.\n\n_Escribí *MENU* para ver las opciones._', "👍 Nda'ipe'ái mba'eve.", '👍 Não apaguei nada.\n\n_Escreva *MENU* para ver as opções._', '👍 I didn\'t delete anything.\n\n_Type *MENU* to see the options._') };
         }
         const idx = pickNumbers(cleanText, ids.length);
         if (!idx.length) {
           return {
             replyText: tr(
               `No entendí cuál. Respondé con el *número* de la lista (o varios: _1, 3, 5_), *TODOS*, o *SALIR* para cancelar.`,
-              `Embohovái papapy reheve térã *SALIR*.`
+              `Embohovái papapy reheve térã *SALIR*.`, `Não entendi qual. Responda com o *número* da lista (ou vários: _1, 3, 5_), *TODOS*, ou *SAIR* para cancelar.`, `I didn't get which one. Reply with the *number* from the list (or several: _1, 3, 5_), *ALL*, or *EXIT* to cancel.`
             ),
           };
         }
@@ -5283,10 +5930,16 @@ export class BotStateMachine {
         await updateState('ACTIVE_EDIT_DELDOC', { delPick: rows.map((r) => r.id) });
         return {
           replyText:
-            tr(`⚠️ *¿Borro definitivamente ${rows.length === 1 ? 'este documento' : `estos ${rows.length} documentos`}?*\n\n`, `⚠️ *Aipe'ápa?*\n\n`) +
+            T(tr(`⚠️ *¿Borro definitivamente ${rows.length === 1 ? 'este documento' : `estos ${rows.length} documentos`}?*\n\n`, `⚠️ *Aipe'ápa?*\n\n`, `⚠️ *Apago definitivamente ${rows.length === 1 ? 'este documento' : `estes ${rows.length} documentos`}?*\n\n`, `⚠️ *Permanently delete ${rows.length === 1 ? 'this document' : `these ${rows.length} documents`}?*\n\n`) +
             rows.slice(0, 30).map((r) => `• ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title}`).join('\n') +
             (rows.length > 30 ? `\n… y ${rows.length - 30} más` : '') +
-            tr(`\n\n_No se puede deshacer._\n*[1]* Sí, borrar   *[2]* No`, `\n\n*[1]* Heẽ   *[2]* Nahániri`),
+            tr(`\n\n_No se puede deshacer._\n*[1]* Sí, borrar   *[2]* No`, `\n\n*[1]* Heẽ   *[2]* Nahániri`, `\n\n_Não é possível desfazer._\n*[1]* Sim, apagar   *[2]* Não`, `\n\n_This can't be undone._\n*[1]* Yes, delete   *[2]* No`), tr(`⚠️ *¿Borro definitivamente ${rows.length === 1 ? 'este documento' : `estos ${rows.length} documentos`}?*\n\n`, `⚠️ *Aipe'ápa?*\n\n`, `⚠️ *Apago definitivamente ${rows.length === 1 ? 'este documento' : `estes ${rows.length} documentos`}?*\n\n`, `⚠️ *Permanently delete ${rows.length === 1 ? 'this document' : `these ${rows.length} documents`}?*\n\n`) +
+            rows.slice(0, 30).map((r) => `• ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title}`).join('\n') +
+            (rows.length > 30 ? `\n… e mais ${rows.length - 30}` : '') +
+            tr(`\n\n_No se puede deshacer._\n*[1]* Sí, borrar   *[2]* No`, `\n\n*[1]* Heẽ   *[2]* Nahániri`, `\n\n_Não é possível desfazer._\n*[1]* Sim, apagar   *[2]* Não`, `\n\n_This can't be undone._\n*[1]* Yes, delete   *[2]* No`), tr(`⚠️ *¿Borro definitivamente ${rows.length === 1 ? 'este documento' : `estos ${rows.length} documentos`}?*\n\n`, `⚠️ *Aipe'ápa?*\n\n`, `⚠️ *Apago definitivamente ${rows.length === 1 ? 'este documento' : `estes ${rows.length} documentos`}?*\n\n`, `⚠️ *Permanently delete ${rows.length === 1 ? 'this document' : `these ${rows.length} documents`}?*\n\n`) +
+            rows.slice(0, 30).map((r) => `• ${r.studyType === 'PRESCRIPTION' ? '📄' : '🧪'} ${r.title}`).join('\n') +
+            (rows.length > 30 ? `\n… and ${rows.length - 30} more` : '') +
+            tr(`\n\n_No se puede deshacer._\n*[1]* Sí, borrar   *[2]* No`, `\n\n*[1]* Heẽ   *[2]* Nahániri`, `\n\n_Não é possível desfazer._\n*[1]* Sim, apagar   *[2]* Não`, `\n\n_This can't be undone._\n*[1]* Yes, delete   *[2]* No`)),
         };
       }
 
@@ -5304,7 +5957,7 @@ export class BotStateMachine {
           removed.push(...r.removed);
         }
         if (!removed.length) {
-          return { replyText: tr(`No encontré ese medicamento. Respondé con el *número* de la lista, o *SALIR* para cancelar.`, `Ndajuhúi. Embohovái papapy reheve térã *SALIR*.`) };
+          return { replyText: tr(`No encontré ese medicamento. Respondé con el *número* de la lista, o *SALIR* para cancelar.`, `Ndajuhúi. Embohovái papapy reheve térã *SALIR*.`, `Não encontrei esse medicamento. Responda com o *número* da lista, ou *SAIR* para cancelar.`, `I couldn't find that medication. Reply with the *number* from the list, or *EXIT* to cancel.`) };
         }
         await persistMeds(list);
         await updateState('ACTIVE_MEMBER', {});
@@ -5312,7 +5965,9 @@ export class BotStateMachine {
           replyText: tr(
             `✅ Saqué de tu medicación: *${removed.join(', ')}*\n` +
               `_Si tenía un recordatorio de horario, lo podés borrar en la opción *5*._\n\n_Escribí *MENU* para ver las opciones._`,
-            `✅ Aipe'a: *${removed.join(', ')}*\n\n_Ehai *MENU*._`
+            `✅ Aipe'a: *${removed.join(', ')}*\n\n_Ehai *MENU*._`, `✅ Tirei da sua medicação: *${removed.join(', ')}*\n` +
+              `_Se havia um lembrete de horário, você pode apagá-lo na opção *5*._\n\n_Escreva *MENU* para ver as opções._`, `✅ Removed from your medication: *${removed.join(', ')}*\n` +
+              `_If it had a scheduled reminder, you can delete it in option *5*._\n\n_Type *MENU* to see the options._`
           ),
         };
       }
@@ -5328,43 +5983,73 @@ export class BotStateMachine {
           });
           return {
             replyText:
-              `👥 *Modificar Contacto de Emergencia*\n\n` +
+              T(`👥 *Modificar Contacto de Emergencia*\n\n` +
               `Contacto actual:\n` +
               (contact ? `👤 ${contact.fullName}\n📞 ${contact.phoneNumber}` : `_Sin contacto asignado_`) +
               `\n\n👉 Escribí o mandá un audio con el *Nombre* y *Teléfono* del nuevo contacto.\n` +
               `_Ejemplo: "María López 0981123456"_\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `👥 *Alterar Contato de Emergência*\n\n` +
+              `Contato atual:\n` +
+              (contact ? `👤 ${contact.fullName}\n📞 ${contact.phoneNumber}` : `_Sem contato cadastrado_`) +
+              `\n\n👉 Escreva ou mande um áudio com o *Nome* e o *Telefone* do novo contato.\n` +
+              `_Exemplo: "María López 0981123456"_\n\n` +
+              `_Digite *SAIR* para voltar ao menu._`, `👥 *Change Emergency Contact*\n\n` +
+              `Current contact:\n` +
+              (contact ? `👤 ${contact.fullName}\n📞 ${contact.phoneNumber}` : `_No contact assigned_`) +
+              `\n\n👉 Type or send a voice message with the *Name* and *Phone* of the new contact.\n` +
+              `_Example: "María López 0981123456"_\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '2' || /\b(correo|email|mail)\b/i.test(lc)) {
           await updateState('ACTIVE_EDIT_EMAIL', {});
           return {
             replyText:
-              `📧 *Modificar Correo Electrónico*\n\n` +
+              T(`📧 *Modificar Correo Electrónico*\n\n` +
               `Correo actual: *${user.email || 'Sin asignar'}*\n\n` +
               `👉 Escribí tu nueva dirección de correo (ej: tu-nombre@gmail.com).\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `📧 *Alterar E-mail*\n\n` +
+              `E-mail atual: *${user.email || 'Não informado'}*\n\n` +
+              `👉 Escreva seu novo endereço de e-mail (ex: seu-nome@gmail.com).\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `📧 *Change Email*\n\n` +
+              `Current email: *${user.email || 'Not set'}*\n\n` +
+              `👉 Type your new email address (e.g. your-name@gmail.com).\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '3' || /\b(direcci[oó]n|domicilio|casa|vivo)\b/i.test(lc)) {
           await updateState('ACTIVE_EDIT_ADDRESS', {});
           return {
             replyText:
-              `📍 *Modificar Dirección / Domicilio*\n\n` +
+              T(`📍 *Modificar Dirección / Domicilio*\n\n` +
               `Dirección actual: *${user.address || 'Sin asignar'}*\n\n` +
               `👉 Escribí tu nueva dirección o domicilio (ej: Avda. España 1234 c/ Brasil, Asunción).\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `📍 *Alterar Endereço / Domicílio*\n\n` +
+              `Endereço atual: *${user.address || 'Não informado'}*\n\n` +
+              `👉 Escreva seu novo endereço ou domicílio (ex: Avda. España 1234 c/ Brasil, Asunción).\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `📍 *Change Address / Home*\n\n` +
+              `Current address: *${user.address || 'Not set'}*\n\n` +
+              `👉 Type your new address or home address (e.g. Avda. España 1234 c/ Brasil, Asunción).\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '4' || /\b(alergia|al[eé]rgic[oa])\b/i.test(lc)) {
           await updateState('ACTIVE_EDIT_ALLERGY', {});
           return {
             replyText:
-              `⚠️ *Modificar Alergias Severas*\n\n` +
+              T(`⚠️ *Modificar Alergias Severas*\n\n` +
               `Alergias actuales: *${user.severeAllergies || 'Ninguna declarada'}*\n\n` +
               `👉 Escribí a qué sustancias o medicamentos tenés alergia (ej: Penicilina, Ibuprofeno, Maní).\n` +
               `_Si no tenés ninguna, escribí "Ninguna"._\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `⚠️ *Alterar Alergias Graves*\n\n` +
+              `Alergias atuais: *${user.severeAllergies || 'Nenhuma declarada'}*\n\n` +
+              `👉 Escreva a quais substâncias ou medicamentos você tem alergia (ex: Penicilina, Ibuprofeno, Amendoim).\n` +
+              `_Se não tiver nenhuma, escreva "Nenhuma"._\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `⚠️ *Change Severe Allergies*\n\n` +
+              `Current allergies: *${user.severeAllergies || 'None declared'}*\n\n` +
+              `👉 Type which substances or medications you are allergic to (e.g. Penicilina, Ibuprofeno, Peanuts).\n` +
+              `_If you have none, type "None"._\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '5' || /\b(condici[oó]n|enfermedad|patolog[ií]a)\b/i.test(lc)) {
@@ -5378,43 +6063,73 @@ export class BotStateMachine {
           }
           return {
             replyText:
-              `🩺 *Condiciones Médicas / Preexistencias*\n\n` +
+              T(`🩺 *Condiciones Médicas / Preexistencias*\n\n` +
               `Condiciones actuales:\n${condStr}\n\n` +
               `👉 Escribí lo que querés agregar o quitar.\n` +
               `_Ejemplos: "Tengo Hipertensión", "Agregar Diabetes", "Ya no tengo Asma"_\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `🩺 *Condições Médicas / Doenças Preexistentes*\n\n` +
+              `Condições atuais:\n${condStr}\n\n` +
+              `👉 Escreva o que você quer adicionar ou remover.\n` +
+              `_Exemplos: "Tenho Hipertensão", "Adicionar Diabetes", "Não tenho mais Asma"_\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `🩺 *Medical Conditions / Pre-existing Conditions*\n\n` +
+              `Current conditions:\n${condStr}\n\n` +
+              `👉 Type what you want to add or remove.\n` +
+              `_Examples: "I have Hypertension", "Add Diabetes", "I no longer have Asthma"_\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '6' || /\b(nombre|c[eé]dula|identidad|apellido)\b/i.test(lc)) {
           await updateState('ACTIVE_EDIT_IDENTITY', {});
           return {
             replyText:
-              `👤 *Modificar Nombre o Cédula*\n\n` +
+              T(`👤 *Modificar Nombre o Cédula*\n\n` +
               `Datos actuales:\n` +
               `• Nombre: *${user.fullName || 'Sin registrar'}*\n` +
               `• Cédula: *${user.ciNumber || 'Sin registrar'}*\n\n` +
               `👉 Escribí tu nombre completo correcto o tu número de cédula.\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `👤 *Alterar Nome ou Documento*\n\n` +
+              `Dados atuais:\n` +
+              `• Nome: *${user.fullName || 'Não registrado'}*\n` +
+              `• Documento: *${user.ciNumber || 'Não registrado'}*\n\n` +
+              `👉 Escreva seu nome completo correto ou o número do seu documento.\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `👤 *Change Name or ID Card*\n\n` +
+              `Current details:\n` +
+              `• Name: *${user.fullName || 'Not registered'}*\n` +
+              `• ID card: *${user.ciNumber || 'Not registered'}*\n\n` +
+              `👉 Type your correct full name or your ID card number.\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '7' || /\b(sangre|grupo\s+sangu|tipo\s+de\s+sangre)\b/i.test(lc)) {
           await updateState('ACTIVE_EDIT_BLOOD', {});
           return {
             replyText:
-              `🩸 *Modificar Grupo Sanguíneo*\n\n` +
+              T(`🩸 *Modificar Grupo Sanguíneo*\n\n` +
               `Grupo actual: *${user.bloodType || 'Sin registrar'}*\n\n` +
               `👉 Escribí tu grupo sanguíneo (ej: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
-              `_Escribí *SALIR* para volver al menú._`,
+              `_Escribí *SALIR* para volver al menú._`, `🩸 *Alterar Tipo Sanguíneo*\n\n` +
+              `Tipo atual: *${user.bloodType || 'Não registrado'}*\n\n` +
+              `👉 Escreva seu tipo sanguíneo (ex: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+              `_Escreva *SAIR* para voltar ao menu._`, `🩸 *Change Blood Type*\n\n` +
+              `Current blood type: *${user.bloodType || 'Not registered'}*\n\n` +
+              `👉 Type your blood type (e.g. *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+              `_Type *EXIT* to go back to the menu._`),
           };
         }
         if (cleanText === '8' || /\botro|libre|escribir\b/i.test(lc)) {
           await updateState('ACTIVE_FREE_UPDATE', {});
           return {
             replyText:
-              `✍️ *Modificación de Perfil*\n\n` +
+              T(`✍️ *Modificación de Perfil*\n\n` +
               `Escribí o mandá un audio con lo que querés actualizar.\n` +
               `_Ejemplo: "Nuevo contacto Sofía 0983111222" o "Cambiar dirección a Barrio Jara"_\n\n` +
-              `_Escribí *SALIR* para cancelar._`,
+              `_Escribí *SALIR* para cancelar._`, `✍️ *Alteração de Perfil*\n\n` +
+              `Escreva ou mande um áudio com o que você quer atualizar.\n` +
+              `_Exemplo: "Novo contato Sofía 0983111222" ou "Mudar endereço para Barrio Jara"_\n\n` +
+              `_Escreva *SAIR* para cancelar._`, `✍️ *Profile Update*\n\n` +
+              `Type or send a voice note with what you want to update.\n` +
+              `_Example: "New contact Sofía 0983111222" or "Change address to Barrio Jara"_\n\n` +
+              `_Type *EXIT* to cancel._`),
           };
         }
 
@@ -5476,12 +6191,22 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', { editPendingName: null, editPendingPhone: null });
           return {
             replyText:
-              `✅ *Contacto de emergencia guardado con éxito:*\n\n` +
+              T(`✅ *Contacto de emergencia guardado con éxito:*\n\n` +
               `👤 *Nombre:* ${finalName}\n` +
               `📞 *Teléfono:* ${phone}\n` +
               (relationship ? `🤝 *Relación:* ${relationship}\n` : '') +
               `\n_Tu perfil público de rescate ya refleja este cambio._\n\n` +
-              `_Escribí *MENU* para ver las opciones principales._`,
+              `_Escribí *MENU* para ver las opciones principales._`, `✅ *Contato de emergência salvo com sucesso:*\n\n` +
+              `👤 *Nome:* ${finalName}\n` +
+              `📞 *Telefone:* ${phone}\n` +
+              (relationship ? `🤝 *Relação:* ${relationship}\n` : '') +
+              `\n_Seu perfil público de resgate já mostra essa alteração._\n\n` +
+              `_Escreva *MENU* para ver as opções principais._`, `✅ *Emergency contact saved successfully:*\n\n` +
+              `👤 *Name:* ${finalName}\n` +
+              `📞 *Phone:* ${phone}\n` +
+              (relationship ? `🤝 *Relationship:* ${relationship}\n` : '') +
+              `\n_Your public rescue profile already reflects this change._\n\n` +
+              `_Type *MENU* to see the main options._`),
           };
         }
 
@@ -5498,19 +6223,31 @@ export class BotStateMachine {
             await updateState('ACTIVE_MEMBER', {});
             return {
               replyText:
-                `✅ *Teléfono de emergencia actualizado con éxito:*\n\n` +
+                T(`✅ *Teléfono de emergencia actualizado con éxito:*\n\n` +
                 `👤 *Nombre:* ${existing.fullName}\n` +
                 `📞 *Teléfono:* ${phone}\n\n` +
                 `_Tu perfil público de rescate ya refleja este cambio._\n\n` +
-                `_Escribí *MENU* para ver las opciones principales._`,
+                `_Escribí *MENU* para ver las opciones principales._`, `✅ *Telefone de emergência atualizado com sucesso:*\n\n` +
+                `👤 *Nome:* ${existing.fullName}\n` +
+                `📞 *Telefone:* ${phone}\n\n` +
+                `_Seu perfil público de resgate já mostra essa alteração._\n\n` +
+                `_Escreva *MENU* para ver as opções principais._`, `✅ *Emergency phone updated successfully:*\n\n` +
+                `👤 *Name:* ${existing.fullName}\n` +
+                `📞 *Phone:* ${phone}\n\n` +
+                `_Your public rescue profile already reflects this change._\n\n` +
+                `_Type *MENU* to see the main options._`),
             };
           }
           await updateState('ACTIVE_EDIT_CONTACT', { editPendingPhone: phone });
           return {
             replyText:
-              `📞 *Teléfono registrado:* ${phone}\n\n` +
+              T(`📞 *Teléfono registrado:* ${phone}\n\n` +
               `👉 Ahora decime el *Nombre y Apellido* de esta persona:\n\n` +
-              `_O escribí *SALIR* para cancelar._`,
+              `_O escribí *SALIR* para cancelar._`, `📞 *Telefone registrado:* ${phone}\n\n` +
+              `👉 Agora me diga o *Nome e Sobrenome* dessa pessoa:\n\n` +
+              `_Ou escreva *SAIR* para cancelar._`, `📞 *Phone saved:* ${phone}\n\n` +
+              `👉 Now tell me this person's *First and Last Name*:\n\n` +
+              `_Or type *EXIT* to cancel._`),
           };
         }
 
@@ -5534,28 +6271,44 @@ export class BotStateMachine {
             await updateState('ACTIVE_MEMBER', { editPendingName: null, editPendingPhone: null });
             return {
               replyText:
-                `✅ *Contacto de emergencia guardado con éxito:*\n\n` +
+                T(`✅ *Contacto de emergencia guardado con éxito:*\n\n` +
                 `👤 *Nombre:* ${cleanedName}\n` +
                 `📞 *Teléfono:* ${pendingPhone}\n\n` +
                 `_Tu perfil público de rescate ya refleja este cambio._\n\n` +
-                `_Escribí *MENU* para ver las opciones principales._`,
+                `_Escribí *MENU* para ver las opciones principales._`, `✅ *Contato de emergência salvo com sucesso:*\n\n` +
+                `👤 *Nome:* ${cleanedName}\n` +
+                `📞 *Telefone:* ${pendingPhone}\n\n` +
+                `_Seu perfil público de resgate já mostra essa alteração._\n\n` +
+                `_Escreva *MENU* para ver as opções principais._`, `✅ *Emergency contact saved successfully:*\n\n` +
+                `👤 *Name:* ${cleanedName}\n` +
+                `📞 *Phone:* ${pendingPhone}\n\n` +
+                `_Your public rescue profile already reflects this change._\n\n` +
+                `_Type *MENU* to see the main options._`),
             };
           }
 
           await updateState('ACTIVE_EDIT_CONTACT', { editPendingName: cleanedName });
           return {
             replyText:
-              `👤 *Nombre registrado:* ${cleanedName}\n\n` +
+              T(`👤 *Nombre registrado:* ${cleanedName}\n\n` +
               `👉 Ahora escribí su *número de teléfono* (con código de área o celular, ej: 0981123456):\n\n` +
-              `_O escribí *SALIR* para cancelar._`,
+              `_O escribí *SALIR* para cancelar._`, `👤 *Nome registrado:* ${cleanedName}\n\n` +
+              `👉 Agora escreva o *número de telefone* dessa pessoa (com código de área ou celular, ex: 0981123456):\n\n` +
+              `_Ou escreva *SAIR* para cancelar._`, `👤 *Name saved:* ${cleanedName}\n\n` +
+              `👉 Now type their *phone number* (with area code or mobile, e.g. 0981123456):\n\n` +
+              `_Or type *EXIT* to cancel._`),
           };
         }
 
         return {
           replyText:
-            `Por favor, indicame el *Nombre y Teléfono* del contacto de emergencia.\n` +
+            T(`Por favor, indicame el *Nombre y Teléfono* del contacto de emergencia.\n` +
             `_Ejemplo: "María López 0981123456"_\n\n` +
-            `_Escribí *SALIR* para cancelar._`,
+            `_Escribí *SALIR* para cancelar._`, `Por favor, me informe o *Nome e Telefone* do contato de emergência.\n` +
+            `_Exemplo: "María López 0981123456"_\n\n` +
+            `_Escreva *SAIR* para cancelar._`, `Please tell me the emergency contact's *Name and Phone*.\n` +
+            `_Example: "María López 0981123456"_\n\n` +
+            `_Type *EXIT* to cancel._`),
         };
       }
 
@@ -5571,16 +6324,24 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Correo electrónico actualizado con éxito:*\n` +
+              T(`✅ *Correo electrónico actualizado con éxito:*\n` +
               `📧 ${newEmail}\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *E-mail atualizado com sucesso:*\n` +
+              `📧 ${newEmail}\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *Email updated successfully:*\n` +
+              `📧 ${newEmail}\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
         return {
           replyText:
-            `⚠️ El texto no parece una dirección de correo válida.\n` +
+            T(`⚠️ El texto no parece una dirección de correo válida.\n` +
             `Por favor escribí tu correo en formato *nombre@ejemplo.com*.\n\n` +
-            `_Escribí *SALIR* para volver sin guardar._`,
+            `_Escribí *SALIR* para volver sin guardar._`, `⚠️ O texto não parece um endereço de e-mail válido.\n` +
+            `Por favor, escreva seu e-mail no formato *nome@exemplo.com*.\n\n` +
+            `_Escreva *SAIR* para voltar sem salvar._`, `⚠️ That doesn't look like a valid email address.\n` +
+            `Please type your email in the format *name@example.com*.\n\n` +
+            `_Type *EXIT* to go back without saving._`),
         };
       }
 
@@ -5597,15 +6358,21 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Dirección actualizada con éxito:*\n` +
+              T(`✅ *Dirección actualizada con éxito:*\n` +
               `📍 ${address}\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *Endereço atualizado com sucesso:*\n` +
+              `📍 ${address}\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *Address updated successfully:*\n` +
+              `📍 ${address}\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
         return {
           replyText:
-            `Por favor escribí una dirección válida (calle, número y/o ciudad).\n\n` +
-            `_Escribí *SALIR* para volver sin guardar._`,
+            T(`Por favor escribí una dirección válida (calle, número y/o ciudad).\n\n` +
+            `_Escribí *SALIR* para volver sin guardar._`, `Por favor, escreva um endereço válido (rua, número e/ou cidade).\n\n` +
+            `_Escreva *SAIR* para voltar sem salvar._`, `Please type a valid address (street, number and/or city).\n\n` +
+            `_Type *EXIT* to go back without saving._`),
         };
       }
 
@@ -5625,16 +6392,24 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Alergias actualizadas en tiempo real:*\n` +
+              T(`✅ *Alergias actualizadas en tiempo real:*\n` +
               `⚠️ ${allergy}\n\n` +
               `Tu perfil público de rescate ya refleja este cambio.\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *Alergias atualizadas em tempo real:*\n` +
+              `⚠️ ${allergy}\n\n` +
+              `Seu perfil público de resgate já mostra essa alteração.\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *Allergies updated in real time:*\n` +
+              `⚠️ ${allergy}\n\n` +
+              `Your public rescue profile already reflects this change.\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
         return {
           replyText:
-            `Por favor indicame tus alergias (ej: "Penicilina e Ibuprofeno") o escribí "Ninguna".\n\n` +
-            `_Escribí *SALIR* para volver sin guardar._`,
+            T(`Por favor indicame tus alergias (ej: "Penicilina e Ibuprofeno") o escribí "Ninguna".\n\n` +
+            `_Escribí *SALIR* para volver sin guardar._`, `Por favor, me informe suas alergias (ex: "Penicilina e Ibuprofeno") ou escreva "Nenhuma".\n\n` +
+            `_Escreva *SAIR* para voltar sem salvar._`, `Please tell me your allergies (e.g. "Penicilina and Ibuprofeno") or type "None".\n\n` +
+            `_Type *EXIT* to go back without saving._`),
         };
       }
 
@@ -5647,16 +6422,24 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Condiciones médicas actualizadas${remove ? ` — se sacó "${label}"` : ` — se agregó "${label}"`}:*\n\n` +
+              T(`✅ *Condiciones médicas actualizadas${remove ? ` — se sacó "${label}"` : ` — se agregó "${label}"`}:*\n\n` +
               (next.length ? next.map((c) => `• ${c}`).join('\n') : '_Ninguna declarada_') +
-              `\n\n_Escribí *MENU* para volver al menú principal._`,
+              `\n\n_Escribí *MENU* para volver al menú principal._`, `✅ *Condições médicas atualizadas${remove ? ` — removida "${label}"` : ` — adicionada "${label}"`}:*\n\n` +
+              (next.length ? next.map((c) => `• ${c}`).join('\n') : '_Nenhuma declarada_') +
+              `\n\n_Escreva *MENU* para voltar ao menu principal._`, `✅ *Medical conditions updated${remove ? ` — removed "${label}"` : ` — added "${label}"`}:*\n\n` +
+              (next.length ? next.map((c) => `• ${c}`).join('\n') : '_None declared_') +
+              `\n\n_Type *MENU* to go back to the main menu._`),
           };
         }
         return {
           replyText:
-            `No identifiqué la condición médica. Podés indicar por ejemplo:\n` +
+            T(`No identifiqué la condición médica. Podés indicar por ejemplo:\n` +
             `• _"Tengo Hipertensión"_\n• _"Agregar Diabetes"_\n• _"Ya no tengo Asma"_\n\n` +
-            `_Escribí *SALIR* para volver sin guardar._`,
+            `_Escribí *SALIR* para volver sin guardar._`, `Não identifiquei a condição médica. Você pode indicar, por exemplo:\n` +
+            `• _"Tenho Hipertensão"_\n• _"Adicionar Diabetes"_\n• _"Não tenho mais Asma"_\n\n` +
+            `_Escreva *SAIR* para voltar sem salvar._`, `I couldn't identify the medical condition. You can say, for example:\n` +
+            `• _"I have Hypertension"_\n• _"Add Diabetes"_\n• _"I no longer have Asthma"_\n\n` +
+            `_Type *EXIT* to go back without saving._`),
         };
       }
 
@@ -5671,9 +6454,13 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Cédula de identidad actualizada con éxito:*\n` +
+              T(`✅ *Cédula de identidad actualizada con éxito:*\n` +
               `🪪 ${digitsOnly}\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *Documento de identidade atualizado com sucesso:*\n` +
+              `🪪 ${digitsOnly}\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *ID card updated successfully:*\n` +
+              `🪪 ${digitsOnly}\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
 
@@ -5691,16 +6478,22 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Nombre corregido con éxito:*\n` +
+              T(`✅ *Nombre corregido con éxito:*\n` +
               `👤 ${name}\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *Nome corrigido com sucesso:*\n` +
+              `👤 ${name}\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *Name corrected successfully:*\n` +
+              `👤 ${name}\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
 
         return {
           replyText:
-            `Por favor escribí tu nombre completo o tu número de cédula (sólo dígitos).\n\n` +
-            `_Escribí *SALIR* para cancelar._`,
+            T(`Por favor escribí tu nombre completo o tu número de cédula (sólo dígitos).\n\n` +
+            `_Escribí *SALIR* para cancelar._`, `Por favor, escreva seu nome completo ou o número do seu documento (só dígitos).\n\n` +
+            `_Escreva *SAIR* para cancelar._`, `Please type your full name or your ID card number (digits only).\n\n` +
+            `_Type *EXIT* to cancel._`),
         };
       }
 
@@ -5719,14 +6512,18 @@ export class BotStateMachine {
           await updateState('ACTIVE_MEMBER', {});
           return {
             replyText:
-              `✅ *Grupo sanguíneo actualizado con éxito:* ${bloodType}\n\n` +
-              `_Escribí *MENU* para volver al menú principal._`,
+              T(`✅ *Grupo sanguíneo actualizado con éxito:* ${bloodType}\n\n` +
+              `_Escribí *MENU* para volver al menú principal._`, `✅ *Tipo sanguíneo atualizado com sucesso:* ${bloodType}\n\n` +
+              `_Escreva *MENU* para voltar ao menu principal._`, `✅ *Blood type updated successfully:* ${bloodType}\n\n` +
+              `_Type *MENU* to go back to the main menu._`),
           };
         }
         return {
           replyText:
-            `Por favor indicá tu grupo sanguíneo válido (ej: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
-            `_Escribí *SALIR* para cancelar._`,
+            T(`Por favor indicá tu grupo sanguíneo válido (ej: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+            `_Escribí *SALIR* para cancelar._`, `Por favor, informe um tipo sanguíneo válido (ex: *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+            `_Escreva *SAIR* para cancelar._`, `Please enter a valid blood type (e.g. *O+*, *O-*, *A+*, *A-*, *B+*, *B-*, *AB+*, *AB-*).\n\n` +
+            `_Type *EXIT* to cancel._`),
         };
       }
 
@@ -5748,33 +6545,35 @@ export class BotStateMachine {
       if (subMode === 'ACTIVE_LINK_PHONE') {
         if (isResetCmd(cleanText)) {
           await updateState('ACTIVE_MEMBER', {});
-          return { replyText: `${tr('Cancelado.', 'Oñemboyke.')}\n\n` };
+          return { replyText: `${tr('Cancelado.', 'Oñemboyke.', 'Cancelado.', 'Cancelled.')}\n\n` };
         }
         const typed = cleanText.replace(/[^0-9]/g, '');
         if (!/^\d{7,15}$/.test(typed)) {
           return {
-            replyText: `Ese no parece un número válido. Escribilo completo, con código de país y sin espacios ni guiones (ej: *595981123456*), o *SALIR* para cancelar.`,
+            replyText: T(`Ese no parece un número válido. Escribilo completo, con código de país y sin espacios ni guiones (ej: *595981123456*), o *SALIR* para cancelar.`, `Esse não parece um número válido. Escreva o número completo, com código do país e sem espaços nem hífens (ex: *595981123456*), ou *SAIR* para cancelar.`, `That doesn't look like a valid number. Type it in full, with the country code and no spaces or dashes (e.g. *595981123456*), or *EXIT* to cancel.`),
           };
         }
         const lookup = await whatsappBot.lookupNumber(typed);
         const typedLid = (lookup?.lid || '').split('@')[0];
         if (!lookup || lookup.exists === false || !typedLid || typedLid !== rawPhone) {
           return {
-            replyText: `😕 Ese número no coincide con el WhatsApp desde el que me estás escribiendo ahora mismo. Tiene que ser exactamente este mismo. Probá de nuevo o escribí *SALIR*.`,
+            replyText: T(`😕 Ese número no coincide con el WhatsApp desde el que me estás escribiendo ahora mismo. Tiene que ser exactamente este mismo. Probá de nuevo o escribí *SALIR*.`, `😕 Esse número não coincide com o WhatsApp de onde você está me escrevendo agora. Tem que ser exatamente este mesmo. Tente de novo ou escreva *SAIR*.`, `😕 That number doesn't match the WhatsApp you're messaging me from right now. It has to be exactly this same one. Try again or type *EXIT*.`),
           };
         }
         const clash = await prisma.user.findFirst({ where: { phoneNumber: typed, NOT: { id: user.id } }, select: { id: true } });
         if (clash) {
           return {
-            replyText: `Ya existe otra cuenta con ese número en Bio-Pass. Escribí a ${config.supportEmail} para que lo resolvamos.`,
+            replyText: T(`Ya existe otra cuenta con ese número en Bio-Pass. Escribí a ${config.supportEmail} para que lo resolvamos.`, `Já existe outra conta com esse número no Bio-Pass. Escreva para ${config.supportEmail} para resolvermos.`, `Another Bio-Pass account already uses that number. Write to ${config.supportEmail} so we can sort it out.`),
           };
         }
         await prisma.user.update({ where: { id: user.id }, data: { phoneNumber: typed, whatsappJid: lookup.lid || undefined } });
         await updateState('ACTIVE_MEMBER', {});
         return {
           replyText:
-            `✅ *Listo, tu número quedó vinculado.*\n\n` +
-            `Ya podés entrar a *bio-pass.cnid.com.py/login* con el número *${typed}* y tu PIN — no hace falta registrarte de nuevo, es la misma cuenta que ya creaste por acá.`,
+            T(`✅ *Listo, tu número quedó vinculado.*\n\n` +
+            `Ya podés entrar a *bio-pass.cnid.com.py/login* con el número *${typed}* y tu PIN — no hace falta registrarte de nuevo, es la misma cuenta que ya creaste por acá.`, `✅ *Pronto, seu número foi vinculado.*\n\n` +
+            `Agora você já pode entrar em *bio-pass.cnid.com.py/login* com o número *${typed}* e seu PIN — não precisa se cadastrar de novo, é a mesma conta que você já criou por aqui.`, `✅ *Done, your number is now linked.*\n\n` +
+            `You can now sign in at *bio-pass.cnid.com.py/login* with the number *${typed}* and your PIN — no need to register again, it's the same account you already created here.`),
         };
       }
 
@@ -5837,12 +6636,12 @@ export class BotStateMachine {
         const { list, removed } = removeMedication(meds, stopMed[1].trim());
         if (removed.length) {
           await persistMeds(list);
-          return { replyText: tr(`✅ Saqué de tu medicación: *${removed.join(', ')}*`, `✅ Aipe'a ne pohãgui: *${removed.join(', ')}*`) };
+          return { replyText: tr(`✅ Saqué de tu medicación: *${removed.join(', ')}*`, `✅ Aipe'a ne pohãgui: *${removed.join(', ')}*`, `✅ Tirei da sua medicação: *${removed.join(', ')}*`, `✅ Removed from your medication: *${removed.join(', ')}*`) };
         }
         return {
           replyText: tr(
             `No encontré "*${stopMed[1].trim()}*" en tu lista de medicación. Escribí *4* para ver tu perfil.`,
-            `Ndajuhúi "*${stopMed[1].trim()}*". Ehai *4* rehecha hag̃ua ne perfil.`
+            `Ndajuhúi "*${stopMed[1].trim()}*". Ehai *4* rehecha hag̃ua ne perfil.`, `Não encontrei "*${stopMed[1].trim()}*" na sua lista de medicação. Escreva *4* para ver seu perfil.`, `I couldn't find "*${stopMed[1].trim()}*" in your medication list. Type *4* to see your profile.`
           ),
         };
       }
@@ -5869,7 +6668,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             '💊 *Cargar medicamento*\n\nMandá una *foto* del medicamento (caja/blíster) o escribí *nombre + dosis + frecuencia*.\n_Ej: Losartán 50 mg, 1 vez al día_\n\n_Podés mandar varios. Escribí *LISTO* cuando termines._',
-            '💊 *Emombe\'u pohã*\n\nEmondo peteĩ *ta\'anga* térã ehai *réra + dosis + mboýpa*.\n\n_Ehai *LISTO* rehóvo._'
+            '💊 *Emombe\'u pohã*\n\nEmondo peteĩ *ta\'anga* térã ehai *réra + dosis + mboýpa*.\n\n_Ehai *LISTO* rehóvo._', '💊 *Cadastrar medicamento*\n\nMande uma *foto* do medicamento (caixa/blister) ou escreva *nome + dose + frequência*.\n_Ex: Losartana 50 mg, 1 vez ao dia_\n\n_Você pode mandar vários. Escreva *PRONTO* quando terminar._', '💊 *Add medication*\n\nSend a *photo* of the medication (box/blister pack) or type *name + dose + frequency*.\n_E.g. Losartan 50 mg, once a day_\n\n_You can send several. Type *DONE* when you\'re finished._'
           ),
         };
       }
@@ -5882,7 +6681,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             '📄 *Cargar receta*\n\nMandá la *foto o PDF* de la receta del médico.\nLeo los medicamentos y te ofrezco sumarlos a tu medicación actual.\n\n_Podés mandar varias. Escribí *LISTO* cuando termines._',
-            '📄 *Emombe\'u receta*\n\nEmondo pe *ta\'anga térã PDF*.\n\n_Ehai *LISTO* rehóvo._'
+            '📄 *Emombe\'u receta*\n\nEmondo pe *ta\'anga térã PDF*.\n\n_Ehai *LISTO* rehóvo._', '📄 *Cadastrar receita*\n\nMande a *foto ou PDF* da receita do médico.\nLeio os medicamentos e ofereço adicioná-los à sua medicação atual.\n\n_Você pode mandar várias. Escreva *PRONTO* quando terminar._', '📄 *Add prescription*\n\nSend the *photo or PDF* of the doctor\'s prescription.\nI\'ll read the medications and offer to add them to your current medication.\n\n_You can send several. Type *DONE* when you\'re finished._'
           ),
         };
       }
@@ -5896,7 +6695,7 @@ export class BotStateMachine {
         return {
           replyText: tr(
             '🧪 *Cargar estudio / evaluación médica*\n\nMandá la *foto o PDF* del análisis, radiografía, tomografía, ECG o informe.\nSe guarda tal cual en tu bóveda cifrada.\n\n_Podés mandar varios. Escribí *LISTO* cuando termines._',
-            '🧪 *Emombe\'u estudio*\n\nEmondo pe *ta\'anga térã PDF*.\n\n_Ehai *LISTO* rehóvo._'
+            '🧪 *Emombe\'u estudio*\n\nEmondo pe *ta\'anga térã PDF*.\n\n_Ehai *LISTO* rehóvo._', '🧪 *Cadastrar exame / avaliação médica*\n\nMande a *foto ou PDF* da análise, radiografia, tomografia, ECG ou laudo.\nFica salvo do jeito que está no seu cofre criptografado.\n\n_Você pode mandar vários. Escreva *PRONTO* quando terminar._', '🧪 *Add test result / medical evaluation*\n\nSend the *photo or PDF* of the lab test, X-ray, CT scan, ECG or report.\nIt\'s saved as-is in your encrypted vault.\n\n_You can send several. Type *DONE* when you\'re finished._'
           ),
         };
       }
@@ -5972,7 +6771,15 @@ export class BotStateMachine {
               `Contanos tu nombre, tu número de cédula y en qué te podemos ayudar (asistencia, tu cuenta, pagos o reclamos) y te respondemos por ese medio.\n\n` +
               `📞 También podés llamar al +595 21 500 000.\n\n` +
               `_Escribí *MENU* para volver a las opciones._`,
-            `💬 *Soporte Bio-Pass*\n\n📧 *${config.supportEmail}*\n📞 +595 21 500 000\n\n_Ehai *MENU*._`
+            `💬 *Soporte Bio-Pass*\n\n📧 *${config.supportEmail}*\n📞 +595 21 500 000\n\n_Ehai *MENU*._`, `💬 *Suporte Doorway Cortex Bio-Pass*\n\n` +
+              `📧 Escreva para:\n*${config.supportEmail}*\n\n` +
+              `Conte seu nome, o número do seu documento (RG/cédula) e em que podemos ajudar (assistência, sua conta, pagamentos ou reclamações) e respondemos por esse meio.\n\n` +
+              `📞 Você também pode ligar para +595 21 500 000.\n\n` +
+              `_Escreva *MENU* para voltar às opções._`, `💬 *Doorway Cortex Bio-Pass Support*\n\n` +
+              `📧 Write to us at:\n*${config.supportEmail}*\n\n` +
+              `Tell us your name, your ID card number and how we can help you (assistance, your account, payments or complaints) and we'll reply through that channel.\n\n` +
+              `📞 You can also call +595 21 500 000.\n\n` +
+              `_Type *MENU* to go back to the options._`
           ),
         };
       }
@@ -6000,7 +6807,7 @@ export class BotStateMachine {
 
       {
         const ai = await askNiro(cleanText, { name: user.fullName || undefined, scope: 'MIEMBRO_ACTIVO', lang });
-        if (ai) return { replyText: ai + '\n\n_Escribí *MENU* para ver las opciones._' };
+        if (ai) return { replyText: T(ai + '\n\n_Escribí *MENU* para ver las opciones._', ai + '\n\n_Escreva *MENU* para ver as opções._', ai + '\n\n_Type *MENU* to see the options._') };
       }
 
       // Menú por defecto del miembro activo
@@ -6043,10 +6850,10 @@ export class BotStateMachine {
 
     {
       const ai = await askNiro(cleanText, { scope: 'PRE_REGISTRO' });
-      if (ai) return { replyText: `${ai}\n\n_Escribí *MENU* para comenzar tu registro._` };
+      if (ai) return { replyText: T(`${ai}\n\n_Escribí *MENU* para comenzar tu registro._`, `${ai}\n\n_Escreva *MENU* para começar seu cadastro._`, `${ai}\n\n_Type *MENU* to start your registration._`) };
     }
     return {
-      replyText: `👋 Bienvenido a Bio-Pass. Escribe 'MENU' para comenzar.`,
+      replyText: T(`👋 Bienvenido a Bio-Pass. Escribe 'MENU' para comenzar.`, `👋 Bem-vindo ao Bio-Pass. Escreva 'MENU' para começar.`, `👋 Welcome to Bio-Pass. Type 'MENU' to get started.`),
     };
   }
 }

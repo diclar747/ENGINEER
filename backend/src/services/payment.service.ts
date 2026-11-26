@@ -1,5 +1,6 @@
 import { prisma } from '../database/prisma';
 import { config } from '../config';
+import { pick, uiLang, fmtDateFor } from '../config/i18n';
 import { QrPdfService } from './qr-pdf.service';
 import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
@@ -279,6 +280,24 @@ export class PaymentService {
       return `${header}\`\`\`${pix}\`\`\`${footer}`;
     }
     if (order.country === 'PARAGUAY') {
+      if (l === 'pt') {
+        return (
+          `💰 *Valor:* ${order.formattedAmount}\n\n` +
+          `💳 *Pagar com Bancard (cartão ou QR):*\n${order.paymentLink}` +
+          (alias
+            ? `\n\n🏦 *Ou por transferência para o Alias:*\n${alias}\n\n📸 _Se pagar pelo alias, envie aqui a foto do comprovante e nós creditamos._`
+            : `\n\n✅ _O pagamento é creditado automaticamente assim que a Bancard o aprovar._`)
+        );
+      }
+      if (l === 'en') {
+        return (
+          `💰 *Amount:* ${order.formattedAmount}\n\n` +
+          `💳 *Pay with Bancard (card or QR):*\n${order.paymentLink}` +
+          (alias
+            ? `\n\n🏦 *Or by transfer to the Alias:*\n${alias}\n\n📸 _If you pay via alias, send the receipt photo here and we'll credit it._`
+            : `\n\n✅ _The payment is credited automatically as soon as Bancard approves it._`)
+        );
+      }
       return (
         `💰 *Monto:* ${order.formattedAmount}\n\n` +
         `💳 *Pagar con Bancard (tarjeta o QR):*\n${order.paymentLink}` +
@@ -632,6 +651,7 @@ export class PaymentService {
       },
     });
 
+    const patient = await prisma.user.findUnique({ where: { id: appt.userId }, select: { language: true } }).catch(() => null);
     return PaymentService.payBlock({
       country,
       formattedAmount: fmtMoney(currency === 'BRL' ? 'BRL' : currency === 'USD' ? 'USD' : 'PYG', cost),
@@ -639,7 +659,7 @@ export class PaymentService {
       paymentLink: checkoutLink,
       aliasInfo,
       pixPayload,
-    });
+    }, uiLang(patient?.language));
   }
 
   /**
@@ -711,6 +731,7 @@ export class PaymentService {
       bloodType: updatedUser.bloodType || 'RH Registrado',
       organizationName: order.user.organization?.name,
       organizationLogoUrl: order.user.organization?.logoUrl || undefined,
+      lang: order.user.language,
     });
 
     const emergencyUrl = `${config.publicEmergencyBaseUrl}/${updatedUser.emergencyToken}`;
@@ -718,23 +739,41 @@ export class PaymentService {
     const isUSD = order.currency === 'USD';
     const amountFormatted = isPY ? fmtGs(order.amount) : isUSD ? fmtUsd(order.amount) : `R$ ${order.amount.toFixed(2)}`;
     const destino = updatedUser.whatsappJid || updatedUser.phoneNumber;
-    const hasta = newExpiry ? newExpiry.toLocaleDateString('es-PY', { timeZone: config.timezone }) : '';
+    const ulang = updatedUser.language;
+    const hasta = newExpiry ? fmtDateFor(newExpiry, ulang) : '';
 
     // Renovación: aviso corto. No se repite la bienvenida ni se reenvía el kit de
     // stickers (el QR es el mismo de siempre).
     if (isRenewal) {
       PushService.sendToUser(updatedUser.id, {
-        title: '✅ Renovación confirmada — Bio-Pass',
-        body: `${amountFormatted}. Tu Bio-Pass sigue activo${hasta ? ` hasta el ${hasta}` : ''}.`,
+        title: pick(ulang, { es: '✅ Renovación confirmada — Bio-Pass', pt: '✅ Renovação confirmada — Bio-Pass', en: '✅ Renewal confirmed — Bio-Pass' }),
+        body: pick(ulang, {
+          es: `${amountFormatted}. Tu Bio-Pass sigue activo${hasta ? ` hasta el ${hasta}` : ''}.`,
+          pt: `${amountFormatted}. Seu Bio-Pass continua ativo${hasta ? ` até ${hasta}` : ''}.`,
+          en: `${amountFormatted}. Your Bio-Pass stays active${hasta ? ` until ${hasta}` : ''}.`,
+        }),
         tag: 'biopass-payment',
         url: '/dashboard',
       }).catch(() => {});
       await whatsappBot.sendMessage(
         destino,
-        `✅ *¡Pago recibido! Tu Bio-Pass quedó renovado.*\n\n` +
-          `💰 ${amountFormatted}\n` +
-          (hasta ? `📅 Vigente hasta el *${hasta}*\n` : '') +
-          `\nTu QR de emergencia y tu historial siguen activos. ¡Gracias por seguir con nosotros!`
+        pick(ulang, {
+          es:
+            `✅ *¡Pago recibido! Tu Bio-Pass quedó renovado.*\n\n` +
+            `💰 ${amountFormatted}\n` +
+            (hasta ? `📅 Vigente hasta el *${hasta}*\n` : '') +
+            `\nTu QR de emergencia y tu historial siguen activos. ¡Gracias por seguir con nosotros!`,
+          pt:
+            `✅ *Pagamento recebido! Seu Bio-Pass foi renovado.*\n\n` +
+            `💰 ${amountFormatted}\n` +
+            (hasta ? `📅 Válido até *${hasta}*\n` : '') +
+            `\nSeu QR de emergência e seu histórico continuam ativos. Obrigado por continuar com a gente!`,
+          en:
+            `✅ *Payment received! Your Bio-Pass has been renewed.*\n\n` +
+            `💰 ${amountFormatted}\n` +
+            (hasta ? `📅 Valid until *${hasta}*\n` : '') +
+            `\nYour emergency QR code and history remain active. Thank you for staying with us!`,
+        })
       );
       return true;
     }
@@ -748,26 +787,54 @@ export class PaymentService {
         referenceCode,
         paidAt: new Date(),
         emergencyUrl,
+        lang: ulang,
       }).catch((e) => console.error('[payment] invoice email failed:', e?.message));
     }
 
     // Push confirmation (best-effort)
     PushService.sendToUser(updatedUser.id, {
-      title: '✅ Pago confirmado — Bio-Pass activo',
-      body: `${amountFormatted} · ${order.subscription?.plan || ''}. Tu QR de rescate ya está activo.`,
+      title: pick(ulang, { es: '✅ Pago confirmado — Bio-Pass activo', pt: '✅ Pagamento confirmado — Bio-Pass ativo', en: '✅ Payment confirmed — Bio-Pass active' }),
+      body: pick(ulang, {
+        es: `${amountFormatted} · ${order.subscription?.plan || ''}. Tu QR de rescate ya está activo.`,
+        pt: `${amountFormatted} · ${order.subscription?.plan || ''}. Seu QR de resgate já está ativo.`,
+        en: `${amountFormatted} · ${order.subscription?.plan || ''}. Your rescue QR code is now active.`,
+      }),
       tag: 'biopass-payment',
       url: '/dashboard',
     }).catch(() => {});
 
-    const welcomeMsg =
-      `🎉 *¡PAGO CONFIRMADO Y SERVICIO ACTIVADO!*\n\n` +
-      `Bienvenido a *Doorway Cortex Bio-Pass*, ${updatedUser.fullName || ''}.\n\n` +
-      `✅ Tu código de emergencia ya está activo.\n` +
-      `🌐 *Tu enlace público:* ${emergencyUrl}\n\n` +
-      `📄 *Tu Kit de Stickers (3x3 cm) va acá abajo, como archivo.*\n\n` +
-      (updatedUser.email ? `📧 Te enviamos el comprobante a ${updatedUser.email}.\n\n` : '') +
-      `🔔 *Activá notificaciones push en tu celular* (además del aviso acá por WhatsApp cada vez que alguien escanea tu QR):\n${config.frontendUrl}/push/${updatedUser.emergencyToken}\n\n` +
-      `⚙️ Escribí *MENU* para ver todas tus opciones: cargar medicación, recetas y estudios (por separado), ver tu perfil médico, programar recordatorios de medicación y turnos, descargar tu Kit de Stickers/QR, modificar tus datos de emergencia, o hablar con soporte.`;
+    const pushUrl = `${config.frontendUrl}/push/${updatedUser.emergencyToken}`;
+    const nm = updatedUser.fullName || '';
+    const em = updatedUser.email;
+    const welcomeMsg = pick(ulang, {
+      es:
+        `🎉 *¡PAGO CONFIRMADO Y SERVICIO ACTIVADO!*\n\n` +
+        `Bienvenido a *Doorway Cortex Bio-Pass*, ${nm}.\n\n` +
+        `✅ Tu código de emergencia ya está activo.\n` +
+        `🌐 *Tu enlace público:* ${emergencyUrl}\n\n` +
+        `📄 *Tu Kit de Stickers (3x3 cm) va acá abajo, como archivo.*\n\n` +
+        (em ? `📧 Te enviamos el comprobante a ${em}.\n\n` : '') +
+        `🔔 *Activá notificaciones push en tu celular* (además del aviso acá por WhatsApp cada vez que alguien escanea tu QR):\n${pushUrl}\n\n` +
+        `⚙️ Escribí *MENU* para ver todas tus opciones: cargar medicación, recetas y estudios (por separado), ver tu perfil médico, programar recordatorios de medicación y turnos, descargar tu Kit de Stickers/QR, modificar tus datos de emergencia, o hablar con soporte.`,
+      pt:
+        `🎉 *PAGAMENTO CONFIRMADO E SERVIÇO ATIVADO!*\n\n` +
+        `Bem-vindo ao *Doorway Cortex Bio-Pass*, ${nm}.\n\n` +
+        `✅ Seu código de emergência já está ativo.\n` +
+        `🌐 *Seu link público:* ${emergencyUrl}\n\n` +
+        `📄 *Seu Kit de Adesivos (3x3 cm) vai logo abaixo, como arquivo.*\n\n` +
+        (em ? `📧 Enviamos o comprovante para ${em}.\n\n` : '') +
+        `🔔 *Ative as notificações push no seu celular* (além do aviso aqui pelo WhatsApp sempre que alguém escanear seu QR):\n${pushUrl}\n\n` +
+        `⚙️ Escreva *MENU* para ver todas as suas opções: cadastrar medicação, receitas e exames (separadamente), ver seu perfil médico, programar lembretes de medicação e consultas, baixar seu Kit de Adesivos/QR, alterar seus dados de emergência ou falar com o suporte.`,
+      en:
+        `🎉 *PAYMENT CONFIRMED AND SERVICE ACTIVATED!*\n\n` +
+        `Welcome to *Doorway Cortex Bio-Pass*, ${nm}.\n\n` +
+        `✅ Your emergency code is now active.\n` +
+        `🌐 *Your public link:* ${emergencyUrl}\n\n` +
+        `📄 *Your Sticker Kit (3x3 cm) comes below, as a file.*\n\n` +
+        (em ? `📧 We sent the receipt to ${em}.\n\n` : '') +
+        `🔔 *Turn on push notifications on your phone* (in addition to the WhatsApp alert here every time someone scans your QR):\n${pushUrl}\n\n` +
+        `⚙️ Type *MENU* to see all your options: add medication, prescriptions and clinical records (separately), view your medical profile, schedule medication and appointment reminders, download your Sticker/QR Kit, edit your emergency data, or talk to support.`,
+    });
 
     await whatsappBot.sendMessage(destino, welcomeMsg);
     // El PDF va como ARCHIVO, no como link: el nombre real lleva guiones bajos
@@ -775,7 +842,7 @@ export class PaymentService {
     // cursiva y se los come, así que el enlace que veía la persona daba 404.
     // Además /uploads ya no entrega nada sin una URL firmada.
     await whatsappBot
-      .sendDocument(destino, sticker.pdfBuffer, `Bio-Pass stickers ${updatedUser.fullName || ''}`.trim() + '.pdf', 'application/pdf', 'Kit de stickers 3x3 cm y QR')
+      .sendDocument(destino, sticker.pdfBuffer, `Bio-Pass stickers ${updatedUser.fullName || ''}`.trim() + '.pdf', 'application/pdf', pick(ulang, { es: 'Kit de stickers 3x3 cm y QR', pt: 'Kit de adesivos 3x3 cm e QR', en: 'Sticker kit 3x3 cm and QR' }))
       .catch((e) => console.error('[payment] no se pudo mandar el PDF de stickers:', e?.message || e));
     // Promo "traé un cliente": primer pago de un invitado → 1 mes gratis a quien lo invitó.
     await ReferralService.rewardIfDue(updatedUser.id).catch((e) => console.error('[referral] no se pudo acreditar el mes gratis:', e?.message || e));
@@ -927,9 +994,10 @@ export class PaymentService {
         bloodType: user.bloodType || 'RH Registrado',
         organizationName: user.organization?.name,
         organizationLogoUrl: user.organization?.logoUrl || undefined,
+        lang: user.language,
       });
       await whatsappBot
-        .sendDocument(destino, sticker.pdfBuffer, `Bio-Pass stickers ${user.fullName || ''}`.trim() + '.pdf', 'application/pdf', 'Kit de stickers 3x3 cm y QR')
+        .sendDocument(destino, sticker.pdfBuffer, `Bio-Pass stickers ${user.fullName || ''}`.trim() + '.pdf', 'application/pdf', pick(l, { es: 'Kit de stickers 3x3 cm y QR', pt: 'Kit de adesivos 3x3 cm e QR', en: 'Sticker kit 3x3 cm and QR' }))
         .catch((e) => console.error('[promo] no se pudo mandar el PDF de stickers:', e?.message || e));
     } catch (e: any) {
       console.error('[promo] no se pudo generar el Kit de Stickers:', e?.message || e);

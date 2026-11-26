@@ -1,5 +1,6 @@
 import { prisma } from '../database/prisma';
 import { config } from '../config';
+import { pick, fmtDateFor } from '../config/i18n';
 import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
 
@@ -110,14 +111,27 @@ export class ReferralService {
       await prisma.user.update({ where: { id: referrer.id }, data: { status: 'ACTIVE' } });
     }
 
-    const hasta = base.toLocaleDateString('es-PY', { timeZone: config.timezone });
-    const quien = (u.fullName || '').split(' ')[0] || 'Tu invitado';
-    const msg =
-      `🎁 *¡Ganaste 1 mes gratis de Bio-Pass!*\n\n` +
-      `${quien} se sumó con tu código y ya activó su cuenta.\n` +
-      `📅 Tu Bio-Pass ahora está vigente hasta el *${hasta}*.\n\n` +
-      `_Seguí invitando: cada persona que se suma con tu código te regala otro mes. Escribí *PROMO* para ver tu link._`;
-    PushService.notify(referrer.id, '🎁 Ganaste 1 mes gratis', msg, { tag: 'biopass-referral', url: '/payments' });
+    const rl = referrer.language;
+    const hasta = fmtDateFor(base, rl);
+    const first = (u.fullName || '').split(' ')[0];
+    const msg = pick(rl, {
+      es:
+        `🎁 *¡Ganaste 1 mes gratis de Bio-Pass!*\n\n` +
+        `${first || 'Tu invitado'} se sumó con tu código y ya activó su cuenta.\n` +
+        `📅 Tu Bio-Pass ahora está vigente hasta el *${hasta}*.\n\n` +
+        `_Seguí invitando: cada persona que se suma con tu código te regala otro mes. Escribí *PROMO* para ver tu link._`,
+      pt:
+        `🎁 *Você ganhou 1 mês grátis de Bio-Pass!*\n\n` +
+        `${first || 'Seu convidado'} entrou com o seu código e já ativou a conta.\n` +
+        `📅 Seu Bio-Pass agora está válido até *${hasta}*.\n\n` +
+        `_Continue convidando: cada pessoa que entrar com o seu código te dá mais um mês. Escreva *PROMO* para ver o seu link._`,
+      en:
+        `🎁 *You earned 1 free month of Bio-Pass!*\n\n` +
+        `${first || 'Your guest'} joined with your code and has activated their account.\n` +
+        `📅 Your Bio-Pass is now valid until *${hasta}*.\n\n` +
+        `_Keep inviting: every person who joins with your code gives you another month. Type *PROMO* to see your link._`,
+    });
+    PushService.notify(referrer.id, pick(rl, { es: '🎁 Ganaste 1 mes gratis', pt: '🎁 Você ganhou 1 mês grátis', en: '🎁 You earned 1 free month' }), msg, { tag: 'biopass-referral', url: '/payments' });
     await whatsappBot.sendMessage(referrer.whatsappJid || referrer.phoneNumber, msg).catch(() => false);
     return true;
   }

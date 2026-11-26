@@ -4,6 +4,7 @@ import { whatsappBot } from '../whatsapp/baileys.client';
 import { PushService } from './push.service';
 import { parseMedications, medicationConflicts } from './medication.util';
 import { config } from '../config';
+import { pick, fmtTimeFor } from '../config/i18n';
 
 export interface EmergencyAccessData {
   user: {
@@ -109,28 +110,43 @@ export class EmergencyService {
     });
 
     // Format current local time (HH:mm)
-    const scanTime = new Date().toLocaleTimeString('es-PY', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone: config.timezone,
-    });
+    const ul = user.language;
+    const scanTime = fmtTimeFor(new Date(), ul);
 
     // Coordenadas: primero las del navegador (llegan segundos después por
     // POST /emergency/:token/location); mientras tanto, el centroide de geoip si lo hay.
-    const coordsLine =
-      lat != null && lng != null
-        ? `📌 *Coordenadas:* ${lat.toFixed(5)}, ${lng.toFixed(5)}\n` +
-          `🗺️ *Mapa:* https://maps.google.com/?q=${lat},${lng}\n`
-        : '';
+    const hasCoords = lat != null && lng != null;
+    const coordsLine = hasCoords
+      ? pick(ul, { es: '📌 *Coordenadas:*', pt: '📌 *Coordenadas:*', en: '📌 *Coordinates:*' }) + ` ${lat!.toFixed(5)}, ${lng!.toFixed(5)}\n` +
+        pick(ul, { es: '🗺️ *Mapa:*', pt: '🗺️ *Mapa:*', en: '🗺️ *Map:*' }) + ` https://maps.google.com/?q=${lat},${lng}\n`
+      : '';
 
-    const alertMessage = `⚠️ *ALERTA DE SEGURIDAD BIO-PASS*\n\n` +
-      `Tu código QR de emergencia fue escaneado hoy a las *${scanTime}*.\n` +
-      `📍 *Ubicación aproximada:* ${city}, ${country}\n` +
-      coordsLine +
-      `🌐 *IP:* ${cleanIp}\n\n` +
-      (coordsLine ? '' : '_Ubicación exacta en camino si el navegador del escaneo la comparte._\n\n') +
-      `_Si no fuiste tú o no te encuentras en una situación médica, contacta a nuestro soporte inmediatamente._`;
+    const alertMessage = pick(ul, {
+      es:
+        `⚠️ *ALERTA DE SEGURIDAD BIO-PASS*\n\n` +
+        `Tu código QR de emergencia fue escaneado hoy a las *${scanTime}*.\n` +
+        `📍 *Ubicación aproximada:* ${city}, ${country}\n` +
+        coordsLine +
+        `🌐 *IP:* ${cleanIp}\n\n` +
+        (hasCoords ? '' : '_Ubicación exacta en camino si el navegador del escaneo la comparte._\n\n') +
+        `_Si no fuiste tú o no te encuentras en una situación médica, contacta a nuestro soporte inmediatamente._`,
+      pt:
+        `⚠️ *ALERTA DE SEGURANÇA BIO-PASS*\n\n` +
+        `Seu código QR de emergência foi escaneado hoje às *${scanTime}*.\n` +
+        `📍 *Localização aproximada:* ${city}, ${country}\n` +
+        coordsLine +
+        `🌐 *IP:* ${cleanIp}\n\n` +
+        (hasCoords ? '' : '_A localização exata chega em seguida se o navegador de quem escaneou a compartilhar._\n\n') +
+        `_Se não foi você ou se você não está em uma situação médica, entre em contato com o nosso suporte imediatamente._`,
+      en:
+        `⚠️ *BIO-PASS SECURITY ALERT*\n\n` +
+        `Your emergency QR code was scanned today at *${scanTime}*.\n` +
+        `📍 *Approximate location:* ${city}, ${country}\n` +
+        coordsLine +
+        `🌐 *IP:* ${cleanIp}\n\n` +
+        (hasCoords ? '' : '_The exact location is on its way if the scanning browser shares it._\n\n') +
+        `_If this wasn't you, or you're not in a medical situation, contact our support immediately._`,
+    });
 
     // Fan out the scan alert on every available channel, in the background.
     whatsappBot.sendMessage(user.whatsappJid || user.phoneNumber, alertMessage)
@@ -149,7 +165,7 @@ export class EmergencyService {
       country,
       ip: cleanIp,
       time: scanTime,
-    }).catch((err) => {
+    }, ul).catch((err) => {
       console.error(`Failed to dispatch Web Push scan alert for ${user.id}:`, err?.message || err);
     });
 
@@ -236,7 +252,7 @@ export class EmergencyService {
 
     const user = await prisma.user.findUnique({
       where: { emergencyToken },
-      select: { id: true, phoneNumber: true, whatsappJid: true },
+      select: { id: true, phoneNumber: true, whatsappJid: true, language: true },
     });
     if (!user) return { ok: false };
 
@@ -255,16 +271,16 @@ export class EmergencyService {
       data: { lat, lng, gpsFixed: true },
     });
 
-    const scanTime = new Date(recent.scannedAt).toLocaleTimeString('es-PY', {
-      hour: '2-digit', minute: '2-digit', hour12: false, timeZone: config.timezone,
+    const ul = user.language;
+    const scanTime = fmtTimeFor(new Date(recent.scannedAt), ul);
+    const coords = `${lat.toFixed(5)}, ${lng.toFixed(5)}` + (acc ? ` _(±${acc} m)_` : '') + `\n` + `🗺️ https://maps.google.com/?q=${lat},${lng}\n\n`;
+    const title = pick(ul, { es: '📌 Ubicación exacta del escaneo', pt: '📌 Localização exata do escaneamento', en: '📌 Exact scan location' });
+    const msg = pick(ul, {
+      es: `📌 *Ubicación exacta del escaneo* (${scanTime})\n\n*Coordenadas:* ${coords}_Compartida por el navegador de quien escaneó tu QR de emergencia._`,
+      pt: `📌 *Localização exata do escaneamento* (${scanTime})\n\n*Coordenadas:* ${coords}_Compartilhada pelo navegador de quem escaneou seu QR de emergência._`,
+      en: `📌 *Exact scan location* (${scanTime})\n\n*Coordinates:* ${coords}_Shared by the browser of the person who scanned your emergency QR code._`,
     });
-    const msg =
-      `📌 *Ubicación exacta del escaneo* (${scanTime})\n\n` +
-      `*Coordenadas:* ${lat.toFixed(5)}, ${lng.toFixed(5)}` +
-      (acc ? ` _(±${acc} m)_` : '') + `\n` +
-      `🗺️ https://maps.google.com/?q=${lat},${lng}\n\n` +
-      `_Compartida por el navegador de quien escaneó tu QR de emergencia._`;
-    PushService.notify(user.id, '📌 Ubicación exacta del escaneo', msg, {
+    PushService.notify(user.id, title, msg, {
       tag: 'biopass-scan',
       url: '/audit-logs',
       requireInteraction: true,

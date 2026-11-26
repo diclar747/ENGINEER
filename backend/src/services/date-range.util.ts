@@ -10,6 +10,7 @@
  * horas de diferencia horaria.
  */
 import { config } from '../config';
+import { T } from '../config/i18n';
 
 export interface DateRange {
   /** yyyymmdd inclusive, o null = sin límite hacia atrás */
@@ -20,7 +21,14 @@ export interface DateRange {
   label: string;
 }
 
-export const ALL_DATES: DateRange = { fromYmd: null, toYmd: null, label: 'todas las fechas' };
+// `label` es un getter: sale en el idioma del mensaje en curso (config/i18n).
+export const ALL_DATES: DateRange = {
+  fromYmd: null,
+  toYmd: null,
+  get label() {
+    return T('todas las fechas', 'todas as datas', 'all dates');
+  },
+};
 
 const MONTHS: Record<string, number> = {
   enero: 1, ene: 1, janeiro: 1, jan: 1, january: 1,
@@ -128,9 +136,12 @@ export function ymdToDate(v: number, endOfDay = false): Date {
 }
 
 function labelFor(from: number | null, to: number | null): string {
-  if (from && to) return from === to ? `el ${formatYmd(from)}` : `del ${formatYmd(from)} al ${formatYmd(to)}`;
-  if (from) return `desde el ${formatYmd(from)}`;
-  if (to) return `hasta el ${formatYmd(to)}`;
+  if (from && to)
+    return from === to
+      ? T(`el ${formatYmd(from)}`, `em ${formatYmd(from)}`, `on ${formatYmd(from)}`)
+      : T(`del ${formatYmd(from)} al ${formatYmd(to)}`, `de ${formatYmd(from)} a ${formatYmd(to)}`, `from ${formatYmd(from)} to ${formatYmd(to)}`);
+  if (from) return T(`desde el ${formatYmd(from)}`, `desde ${formatYmd(from)}`, `since ${formatYmd(from)}`);
+  if (to) return T(`hasta el ${formatYmd(to)}`, `até ${formatYmd(to)}`, `until ${formatYmd(to)}`);
   return ALL_DATES.label;
 }
 
