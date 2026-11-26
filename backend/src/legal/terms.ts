@@ -8,7 +8,7 @@
  */
 import { config } from '../config';
 
-export const TERMS_VERSION = '2026-09-09';
+export const TERMS_VERSION = '2026-11-26';
 
 export type TermsLang = 'es' | 'pt' | 'en';
 
@@ -80,13 +80,17 @@ const TEXT: Record<TermsLang, () => TermsText> = {
       <h2>4. Suscripción, pagos y vencimiento</h2>
       <ul>
         <li>El servicio se activa con el pago del plan (mensual o anual). Hasta que el pago no se
-        confirme, el QR no se genera.</li>
-        <li>Avisos de vencimiento: 5 días antes, el día del vencimiento y 3 días después.</li>
-        <li>A los 4 días de mora la cuenta se marca como <strong>cancelada</strong> y los datos se
-        bloquean. Se puede reactivar dentro de 30 días abonando la cuota más una multa
-        (Gs. 50.000 / R$ 44).</li>
-        <li>A los 30 días de la cancelación sin regularizar, <strong>todos los datos se eliminan
-        físicamente</strong> de forma irreversible, en cumplimiento de GDPR/LGPD.</li>
+        confirme, el QR no se genera. Durante promociones de lanzamiento la activación puede ser
+        sin costo; al terminar la promoción se aplica el precio vigente del plan.</li>
+        <li>Avisos de vencimiento por WhatsApp: 5, 3 y 1 día antes, el día del vencimiento y 3 días después.</li>
+        <li>Período de gracia: durante los 20 días posteriores al vencimiento el servicio y el QR
+        siguen funcionando.</li>
+        <li>A los 20 días sin pago la cuenta queda <strong>en espera</strong>: el QR de emergencia se
+        desactiva, pero los datos, estudios y recetas se conservan. <strong>No hay multa</strong>:
+        al abonar la cuota normal todo se reactiva.</li>
+        <li>La falta de pago no provoca el borrado de datos. Los datos solo se eliminan de forma
+        física e irreversible cuando el propio usuario lo solicita y lo confirma, en cumplimiento
+        de GDPR/LGPD.</li>
       </ul>
 
       <h2>5. Uso correcto</h2>
@@ -139,13 +143,17 @@ const TEXT: Record<TermsLang, () => TermsText> = {
       <h2>4. Assinatura, pagamentos e vencimento</h2>
       <ul>
         <li>O serviço é ativado com o pagamento do plano (mensal ou anual). Enquanto o pagamento não
-        for confirmado, o QR não é gerado.</li>
-        <li>Avisos de vencimento: 5 dias antes, no dia do vencimento e 3 dias depois.</li>
-        <li>Após 4 dias de atraso, a conta é marcada como <strong>cancelada</strong> e os dados são
-        bloqueados. É possível reativá-la em até 30 dias pagando a mensalidade mais uma multa
-        (Gs. 50.000 / R$ 44).</li>
-        <li>Após 30 dias do cancelamento sem regularização, <strong>todos os dados são excluídos
-        fisicamente</strong> de forma irreversível, em conformidade com o GDPR/LGPD.</li>
+        for confirmado, o QR não é gerado. Durante promoções de lançamento a ativação pode ser
+        gratuita; ao final da promoção aplica-se o preço vigente do plano.</li>
+        <li>Avisos de vencimento pelo WhatsApp: 5, 3 e 1 dia antes, no dia do vencimento e 3 dias depois.</li>
+        <li>Período de carência: durante os 20 dias seguintes ao vencimento, o serviço e o QR
+        continuam funcionando.</li>
+        <li>Após 20 dias sem pagamento, a conta fica <strong>em espera</strong>: o QR de emergência é
+        desativado, mas os dados, exames e receitas são preservados. <strong>Não há multa</strong>:
+        ao pagar a mensalidade normal, tudo é reativado.</li>
+        <li>A falta de pagamento não causa a exclusão dos dados. Os dados só são excluídos de forma
+        física e irreversível quando o próprio usuário solicita e confirma, em conformidade com o
+        GDPR/LGPD.</li>
       </ul>
 
       <h2>5. Uso correto</h2>
@@ -198,13 +206,16 @@ const TEXT: Record<TermsLang, () => TermsText> = {
       <h2>4. Subscription, payments and expiration</h2>
       <ul>
         <li>The service is activated upon payment of the plan (monthly or yearly). Until the payment
-        is confirmed, the QR code is not generated.</li>
-        <li>Expiration notices: 5 days before, on the expiration date and 3 days after.</li>
-        <li>After 4 days overdue, the account is marked as <strong>cancelled</strong> and the data is
-        locked. It can be reactivated within 30 days by paying the fee plus a penalty
-        (Gs. 50,000 / R$ 44).</li>
-        <li>30 days after cancellation without settlement, <strong>all data is physically
-        deleted</strong> irreversibly, in compliance with GDPR/LGPD.</li>
+        is confirmed, the QR code is not generated. During launch promotions activation may be
+        free of charge; once the promotion ends, the plan's current price applies.</li>
+        <li>Expiration notices via WhatsApp: 5, 3 and 1 day before, on the expiration date and 3 days after.</li>
+        <li>Grace period: for the 20 days following expiration, the service and the QR code keep
+        working.</li>
+        <li>After 20 days without payment, the account is put <strong>on hold</strong>: the emergency
+        QR code is deactivated, but data, clinical records and prescriptions are kept.
+        <strong>There is no penalty</strong>: paying the regular fee reactivates everything.</li>
+        <li>Non-payment does not cause data deletion. Data is only physically and irreversibly
+        deleted when the user requests and confirms it, in compliance with GDPR/LGPD.</li>
       </ul>
 
       <h2>5. Proper use</h2>
