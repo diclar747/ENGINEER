@@ -57,6 +57,7 @@ export class BaileysClient {
   private reconnectAttempts = 0;
   private lastError: string | null = null;
   private gaveUp = false;
+  private slowRetryTimer: NodeJS.Timeout | null = null;
   private lastLogoutAt = 0;
   private sessionSince: number | null = null;
   /** IDs de mensajes ya atendidos — evita procesar dos veces el mismo (append + notify, replays al reconectar). */
@@ -394,8 +395,9 @@ export class BaileysClient {
               this.gaveUp = true;
               console.warn(
                 '⚠️ [WHATSAPP BOT] WhatsApp está limitando este número (428). ' +
-                  'Esperá 20-30 min, cerrá dispositivos vinculados viejos, y luego POST /api/bot/reconnect.'
+                  'Reintento solo en 30 min (o cerrá dispositivos vinculados viejos y POST /api/bot/reconnect).'
               );
+              this.scheduleSlowRetry(30 * 60_000);
               return;
             }
             console.warn(`⚠️ [WHATSAPP BOT] Rate-limited (428). Retry ${this.reconnectAttempts}/3 in 5 min.`);
@@ -405,11 +407,17 @@ export class BaileysClient {
 
           this.reconnectAttempts += 1;
           if (this.reconnectAttempts > config.whatsappMaxReconnect) {
+            // Antes acá se rendía PARA SIEMPRE: el 1/12/2026 una racha de 405
+            // ("Connection Failure", transitorio del lado de WhatsApp) dejó el bot
+            // mudo 6 días hasta que alguien tocó "Reconectar" en /admin. Ahora, tras
+            // agotar los reintentos rápidos, sigue probando cada 10 min (pocas
+            // conexiones por hora → no martilla a WhatsApp ni arriesga el número).
             this.gaveUp = true;
             console.warn(
-              `⚠️ [WHATSAPP BOT] Gave up after ${this.reconnectAttempts} reconnect attempts. ` +
-                `Call POST /api/bot/reconnect (or restart) to retry.`
+              `⚠️ [WHATSAPP BOT] Sin conexión tras ${this.reconnectAttempts} intentos — ` +
+                `reintento lento cada 10 min (POST /api/bot/reconnect para forzar ya).`
             );
+            this.scheduleSlowRetry(10 * 60_000);
             return;
           }
           const delay = Math.min(30_000, 3_000 * this.reconnectAttempts);
@@ -1105,8 +1113,27 @@ export class BaileysClient {
     };
   }
 
+  /**
+   * Reintento lento tras agotar los rápidos: el bot nunca queda caído para siempre
+   * por un corte transitorio. Un solo timer a la vez; si alguien reconecta a mano
+   * antes, `start()` ve la conexión en curso/abierta y no hace nada.
+   */
+  private scheduleSlowRetry(ms: number): void {
+    if (this.slowRetryTimer) clearTimeout(this.slowRetryTimer);
+    this.slowRetryTimer = setTimeout(() => {
+      this.slowRetryTimer = null;
+      if (this.isConnected || this.isConnecting) return;
+      console.log('🔄 [WHATSAPP BOT] Reintento lento de conexión…');
+      this.start().catch((e) => console.error('❌ [WHATSAPP BOT] Reintento lento falló:', e));
+    }, ms);
+  }
+
   /** Force a fresh connection attempt (used after the client has given up). */
   public async reconnect(): Promise<void> {
+    if (this.slowRetryTimer) {
+      clearTimeout(this.slowRetryTimer);
+      this.slowRetryTimer = null;
+    }
     this.reconnectAttempts = 0;
     this.gaveUp = false;
     this.lastLogoutAt = 0; // re-vinculado manual: no lo cuentes como "loop"
