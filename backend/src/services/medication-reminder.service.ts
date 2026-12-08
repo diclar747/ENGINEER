@@ -565,7 +565,9 @@ export class MedicationReminderService {
       .replace(/\b(?:desde|a partir de|empezando)\s+las?\s+\d{1,2}\b/gi, ' ');
     if (dose) name = name.replace(dose, ' ');
     name = name
-      .replace(/\b(recorda(?:r|torio)?|recu[eé]rdame|tomar|tom[oó]|de|el|la|los|las|a|y|cada|todos|dias?|d[ií]a|por|en|punto)\b/gi, ' ')
+      // También muletillas de PT/EN y palabras de tiempo/aviso: sin IA, "…avisame
+      // 15 minutos antes" o "por 30 días" dejaban nombres como "losartan avisame minutos".
+      .replace(/\b(recorda(?:r|torio)?|recu[eé]rdame|record[aá]me|tomar|tom[oó]|tome|de|el|la|los|las|a|y|cada|todos|d[ií]as?|por|en|punto|avis\w*|me|minutos?|horas?|semanas?|meses|antes|durante|hasta|desde|hace|lembr\w*|lembrete|remind|take|every|hours?|for|days?|weeks?|to|me|of|um|uma|do|da|dias)\b/gi, ' ')
       .replace(/[^\p{L}\p{N}\s/+.-]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -647,8 +649,16 @@ export class MedicationReminderService {
     }
 
     // Construye la fecha en hora local PY (-03:00 fijo; PY no usa DST desde 2024).
-    const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00-03:00`;
-    const whenAt = new Date(iso);
+    const mkWhen = (yy: number) =>
+      new Date(`${yy}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00-03:00`);
+    let whenAt = mkWhen(y);
+    // Fecha SIN año que ya pasó este año ("el 07/01" o "5 de enero" dicho en
+    // diciembre) = la del año que viene. Antes devolvía null y la cita se perdía.
+    const yearGiven = !!(dm && dm[3]);
+    const endOfDay = new Date(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T23:59:59-03:00`);
+    if (!yearGiven && (dm || dName) && !isNaN(endOfDay.getTime()) && endOfDay.getTime() < Date.now()) {
+      whenAt = mkWhen(y + 1);
+    }
     if (isNaN(whenAt.getTime()) || whenAt.getTime() < Date.now() - 3600_000) return null;
 
     // Nota: se EXTRAE la entidad (a quién/qué), no se resta el ruido —
@@ -783,6 +793,12 @@ export class MedicationReminderService {
 
     const mk = (yy: number, MM: number, dd: number) =>
       new Date(`${yy}-${String(MM).padStart(2, '0')}-${String(dd).padStart(2, '0')}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00-03:00`);
+    // "07/01" / "5 de enero" SIN año, dicho en diciembre: si ese DÍA ya terminó
+    // este año, es el del año que viene (antes la cita quedaba en el pasado).
+    if ((dm && !dm[3]) || dName) {
+      const endOfDay = new Date(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T23:59:59-03:00`);
+      if (!isNaN(endOfDay.getTime()) && endOfDay.getTime() < from.getTime()) y += 1;
+    }
     const dateKey = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
     if (!hadTime) return { whenAt: null, hadTime: false, hadDate, dateKey: hadDate ? dateKey : undefined };
@@ -868,10 +884,17 @@ export class MedicationReminderService {
     // "quiero que me recuerdes tomar losartán…" → "losartán…".
     const raw = original
       .replace(
-        /^\s*(?:hola[,\s]+)?(?:por favor[,\s]+)?(?:quiero|necesito|me gustar[ií]a|quisiera|pod[eé]s|puedes)\s+(?:que\s+)?(?:me\s+)?(?:recuerd\w*|acuerdes|hacerme\s+recordar|program\w*|agend\w*|poner\w*|crear\w*|agregar|registr\w*|avis\w*)\s+(?:que\s+)?(?:tome?|tomar|de\s+tomar)?\s*/i,
+        /^\s*(?:hola[,\s]+)?(?:por favor[,\s]+)?(?:quiero|necesito|me gustar[ií]a|quisiera|pod[eé]s|puedes)\s+(?:que\s+)?(?:me\s+)?(?:recuerd\w*|acuerdes|hacerme\s+recordar|program\w*|agend\w*|poner\w*|crear\w*|agregar|registr\w*|avis\w*)\s+(?:que\s+)?(?:de\s+tomar|tomar|tome?)?\b\s*/i,
         ''
       )
-      .replace(/^\s*(?:recu[eé]rdame|record[aá]me|acord[aá]te|avisame)\s+(?:que\s+)?(?:tome?|tomar|de\s+tomar)?\s*/i, '')
+      .replace(/^\s*(?:recu[eé]rdame|record[aá]me|acord[aá]te|avisame|me\s+lembr\w+(?:\s+de)?|lembre-me(?:\s+de)?|remind\s+me(?:\s+to)?)\s+(?:que\s+)?(?:de\s+tomar|tomar|tome?|take)?\b\s*/i, '')
+      // PT/EN → el vocabulario del parser ("every 8 hours for 7 days", "a cada 6 horas por 3 dias").
+      .replace(/\ba\s+cada\b/gi, 'cada')
+      .replace(/\bevery\b/gi, 'cada')
+      .replace(/\bhours?\b/gi, 'horas')
+      .replace(/\bfor\s+(\d+)\s+days?\b/gi, 'por $1 días')
+      .replace(/\bfor\s+(\d+)\s+weeks?\b/gi, 'por $1 semanas')
+      .replace(/\bdias\b/gi, 'días')
       .trim();
     if (!original) return { kind: 'MED' };
 
@@ -1002,9 +1025,17 @@ export class MedicationReminderService {
         // Antes solo reconocía "un/una" o dígitos — "dos minutos antes", "tres horas
         // antes" (números escritos, muy comunes al hablar) no matcheaban NADA y el
         // pedido de anticipación se perdía en silencio.
-        const lm = lo.match(
-          /\b(?:av[ií]sa\w*\s+(?:me\s+)?)?(?:con\s+)?(un[ao]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|media|\d+(?:[.,]\d+)?)\s*(hora|horas|hs?|min|minutos?|d[ií]as?)\s*(?:antes|de\s+anticipaci[oó]n|de\s+antelaci[oó]n)?\b/i
-        );
+        // Tiene que ser un pedido de AVISO: "avisame N …" o "N … antes / de
+        // anticipación". Antes el sufijo era opcional y CUALQUIER "N horas" contaba:
+        // "ibuprofeno cada 8 horas" quedaba con aviso 8 h antes (y "por 5 días"…).
+        const leadRe =
+          /\b(av[ií]sa\w*\s+(?:me\s+)?)?(?:con\s+)?(un[ao]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|media|\d+(?:[.,]\d+)?)\s*(hora|horas|hs?|min|minutos?|d[ií]as?)\s*(antes|de\s+anticipaci[oó]n|de\s+antelaci[oó]n)?\b/gi;
+        let lm: RegExpExecArray | null = null;
+        for (const m of lo.matchAll(leadRe)) {
+          const before = lo.slice(0, m.index).trimEnd();
+          if (/\b(cada|por|durante|hace|desde|hasta|en)$/.test(before)) continue;
+          if (m[1] || m[4]) { lm = [m[0], m[2], m[3]] as unknown as RegExpExecArray; break; }
+        }
         if (lm) {
           const n = lm[1] === 'media' ? 0.5 : toNum(lm[1]);
           if (!isNaN(n)) {

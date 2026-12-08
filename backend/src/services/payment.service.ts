@@ -336,13 +336,21 @@ export class PaymentService {
    * una foto no prueba que la plata entró; lo confirma una persona (panel
    * /admin → Pagos → "Marcar pagado", o respondiendo "OK BIO-…" por WhatsApp).
    */
-  public static async attachProof(userId: string, buffer: Buffer, ext: string, mimetype?: string): Promise<{ referenceCode: string; formattedAmount: string } | null> {
-    // Socio que renueva → la orden de renovación de su suscripción vigente (monto y
-    // precio actuales). Alta nueva → la orden que generó al elegir plan.
-    const hasSub = await PaymentService.currentSubscription(userId);
-    let order = hasSub
-      ? null
-      : await prisma.paymentOrder.findFirst({ where: { userId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
+  public static async attachProof(userId: string, buffer: Buffer, ext: string, mimetype?: string): Promise<{ referenceCode: string; formattedAmount: string; forAppointment: boolean } | null> {
+    // 1º una consulta con doctor esperando pago (últimos 7 días): antes el
+    // comprobante de la consulta terminaba en una orden de RENOVACIÓN nueva y la
+    // reserva seguía sin pagar.
+    // Si no: socio que renueva → la orden de renovación de su suscripción vigente
+    // (monto y precio actuales); alta nueva → la orden que generó al elegir plan.
+    let order: any = await prisma.paymentOrder.findFirst({
+      where: { userId, status: 'PENDING', appointmentId: { not: null }, createdAt: { gte: new Date(Date.now() - 7 * 86400_000) } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const forAppointment = !!order;
+    const hasSub = order ? null : await PaymentService.currentSubscription(userId);
+    if (!order && !hasSub) {
+      order = await prisma.paymentOrder.findFirst({ where: { userId, status: 'PENDING', appointmentId: null }, orderBy: { createdAt: 'desc' } });
+    }
     if (!order) {
       const created = await PaymentService.getRenewalOrder(userId);
       order = await prisma.paymentOrder.findUnique({ where: { referenceCode: created.referenceCode } });
@@ -360,7 +368,7 @@ export class PaymentService {
       `🧾 *Comprobante de pago recibido*\n\n` +
       `👤 ${user?.fullName || 'Sin nombre'} (${user?.phoneNumber || ''})\n` +
       `💰 ${formattedAmount}\n` +
-      `🔢 ${order.referenceCode}\n\n` +
+      `🔢 ${order.referenceCode}${forAppointment ? ' · 🩺 consulta con doctor' : ''}\n\n` +
       `Revisá que la plata haya entrado y respondé:\n*OK ${order.referenceCode}*\n` +
       `_(o marcá el pago en el panel → Pagos)_`;
     for (const admin of adminWhatsapp) {
@@ -372,7 +380,7 @@ export class PaymentService {
         await whatsappBot.sendMessage(admin, note).catch(() => false);
       }
     }
-    return { referenceCode: order.referenceCode, formattedAmount };
+    return { referenceCode: order.referenceCode, formattedAmount, forAppointment };
   }
 
   /**

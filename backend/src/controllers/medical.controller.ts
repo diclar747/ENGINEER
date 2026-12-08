@@ -277,6 +277,11 @@ export class MedicalController {
 
   public static async deleteReminder(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) { res.status(401).json({ error: T('No autorizado', 'Não autorizado', 'Unauthorized') }); return; }
+    const own = await prisma.medicationReminder.findFirst({ where: { id: req.params.id, userId: req.user.userId }, select: { id: true } });
+    if (own) {
+      const { AppointmentService } = await import('../services/appointment.service');
+      await AppointmentService.cancelForReminders([own.id]);
+    }
     const r = await prisma.medicationReminder.deleteMany({ where: { id: req.params.id, userId: req.user.userId } });
     if (!r.count) { res.status(404).json({ error: T('Recordatorio no encontrado.', 'Lembrete não encontrado.', 'Reminder not found.') }); return; }
     res.json({ ok: true });

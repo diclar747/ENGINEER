@@ -5,6 +5,7 @@ import { MedicationReminderService } from './medication-reminder.service';
 import { DoctorService, DoctorRow } from './doctor.service';
 import { PaymentService } from './payment.service';
 import { PushService } from './push.service';
+import { T } from '../config/i18n';
 
 const TZ = () => config.timezone || 'America/Asuncion';
 
@@ -62,13 +63,13 @@ export class AppointmentService {
     source?: string;
   }): Promise<{ appointment: ApptWithRel; needsPayment: boolean; payText?: string } | { error: string }> {
     const doctor = (await prisma.doctor.findUnique({ where: { id: opts.doctorId } })) as DoctorRow | null;
-    if (!doctor || !doctor.active) return { error: 'Ese doctor no está disponible.' };
+    if (!doctor || !doctor.active) return { error: T('Ese doctor no está disponible.', 'Esse médico não está disponível.', 'That doctor is not available.') };
 
     // Revalida que el horario siga libre (otro paciente pudo tomarlo).
     const dateKey = new Date(opts.whenAt).toLocaleDateString('en-CA', { timeZone: TZ() });
     const hhmm = new Date(opts.whenAt).toLocaleTimeString('en-GB', { timeZone: TZ(), hour: '2-digit', minute: '2-digit', hour12: false });
     const free = await DoctorService.freeSlots(doctor, dateKey);
-    if (!free.includes(hhmm)) return { error: 'Ese horario ya no está disponible. Elegí otro, por favor.' };
+    if (!free.includes(hhmm)) return { error: T('Ese horario ya no está disponible. Elegí otro, por favor.', 'Esse horário não está mais disponível. Escolha outro, por favor.', 'That time slot is no longer available. Please pick another one.') };
 
     const needsPayment = !!doctor.consultationCost && doctor.consultationCost > 0;
     const appt = (await prisma.appointment.create({
@@ -141,6 +142,32 @@ export class AppointmentService {
     }
     if (!opts.silent && appt.doctorNotifiedAt) await this.notifyDoctor(appt, 'CANCELLED');
     return true;
+  }
+
+  /**
+   * Antes de BORRAR recordatorios: si alguno es el espejo de una reserva con un
+   * doctor del catálogo, la reserva se cancela (libera el horario y avisa al
+   * doctor). Sin esto, "borrar 1" sobre una cita decía "cancelé la cita" pero la
+   * Appointment seguía BOOKED: turno ocupado y el doctor esperando al paciente.
+   * Devuelve cuántas reservas canceló.
+   */
+  static async cancelForReminders(reminderIds: string[]): Promise<number> {
+    if (!reminderIds.length) return 0;
+    const appts = await prisma.appointment.findMany({
+      where: { patientReminderId: { in: reminderIds }, status: { in: ['BOOKED', 'PENDING_PAYMENT'] } },
+      select: { id: true },
+    });
+    let n = 0;
+    for (const a of appts) if (await this.cancel(a.id).catch(() => false)) n++;
+    return n;
+  }
+
+  /** ¿Este recordatorio es el espejo de una reserva vigente con un doctor del catálogo? */
+  static async activeForReminder(reminderId: string): Promise<{ id: string } | null> {
+    return prisma.appointment.findFirst({
+      where: { patientReminderId: reminderId, status: { in: ['BOOKED', 'PENDING_PAYMENT'] } },
+      select: { id: true },
+    });
   }
 
   /** Reprograma: cambia la hora de la cita y del recordatorio espejo, y avisa al doctor. */

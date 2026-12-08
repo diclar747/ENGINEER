@@ -1,6 +1,7 @@
 import { prisma } from '../database/prisma';
 import { config } from '../config';
 import { MedicationReminderService } from './medication-reminder.service';
+import { T } from '../config/i18n';
 
 /** Un bloque del horario de atención semanal del doctor (hora local PY). */
 export interface ScheduleBlock {
@@ -26,6 +27,8 @@ export type DoctorRow = {
 const TZ = () => config.timezone || 'America/Asuncion';
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DAY_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** minúsculas, sin acentos — para comparar especialidades y pedidos del paciente. */
 function norm(s: string): string {
@@ -91,7 +94,7 @@ export class DoctorService {
   /** "Lun, Mié y Vie 08:00–12:00 · Sáb 09:00–13:00" */
   static formatSchedule(raw: string | null | undefined): string {
     const blocks = this.parseSchedule(raw);
-    if (!blocks.length) return 'Sin horario cargado';
+    if (!blocks.length) return T('Sin horario cargado', 'Sem horário cadastrado', 'No schedule set');
     // Agrupa por rango horario para no repetir ("Lun, Mié y Vie 08:00–12:00").
     const byRange = new Map<string, number[]>();
     for (const b of blocks) {
@@ -101,15 +104,16 @@ export class DoctorService {
     const parts: string[] = [];
     for (const [range, days] of byRange) {
       const uniq = Array.from(new Set(days)).sort((a, z) => a - z);
-      const labels = uniq.map((d) => DAY_SHORT[d]);
-      const daysLabel = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} y ${labels.slice(-1)}` : labels[0];
+      const short = T('es', 'pt', 'en') === 'pt' ? DAY_SHORT_PT : T('es', 'pt', 'en') === 'en' ? DAY_SHORT_EN : DAY_SHORT;
+      const labels = uniq.map((d) => short[d]);
+      const daysLabel = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} ${T('y', 'e', 'and')} ${labels.slice(-1)}` : labels[0];
       parts.push(`${daysLabel} ${range}`);
     }
     return parts.join(' · ');
   }
 
   static formatMoney(cost: number | null | undefined, currency: string): string {
-    if (!cost || cost <= 0) return 'Sin costo';
+    if (!cost || cost <= 0) return T('Sin costo', 'Sem custo', 'Free');
     if (currency === 'PYG') return `Gs. ${Math.round(cost).toLocaleString('es-PY')}`;
     if (currency === 'BRL') return `R$ ${cost.toFixed(2)}`;
     if (currency === 'USD') return `US$ ${cost.toFixed(2)}`;

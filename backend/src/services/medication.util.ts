@@ -3,6 +3,7 @@
  * Se usa desde el bot de WhatsApp (cargar medicamento / confirmar receta), la web y
  * la ficha de emergencia.
  */
+import { T } from '../config/i18n';
 
 export interface Medication {
   name: string;
@@ -162,7 +163,7 @@ export function medicationConflicts(
       haystack.includes(n) ||
       n.split(' ').some((w) => w.length > 4 && haystack.includes(w));
     if (directHit) {
-      out.push(`*${m.name}* figura en tus alergias o medicamentos contraindicados`);
+      out.push(T(`*${m.name}* figura en tus alergias o medicamentos contraindicados`, `*${m.name}* consta nas suas alergias ou medicamentos contraindicados`, `*${m.name}* is listed in your allergies or contraindicated medications`));
       continue;
     }
 
@@ -170,7 +171,7 @@ export function medicationConflicts(
       const medIsMember = f.member.test(n);
       const fichaHasFamily = f.family.test(haystack) || f.member.test(haystack);
       if (medIsMember && fichaHasFamily) {
-        out.push(`*${m.name}* es del grupo ${f.label}, que tu ficha marca como riesgoso`);
+        out.push(T(`*${m.name}* es del grupo ${f.label}, que tu ficha marca como riesgoso`, `*${m.name}* é do grupo ${f.label}, que sua ficha marca como de risco`, `*${m.name}* belongs to the ${f.label} group, which your record flags as risky`));
         break;
       }
     }

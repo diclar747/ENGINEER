@@ -102,6 +102,11 @@ const FREQ_RE =
 const NOT_A_DRUG_RE =
   /\b(quiero|gustar[ií]a|podr[ií]a|pod[eé]s|puedo|mostr\w*|decime|ver(?:me|lo|la)?|saber|necesito|tengo|hay|cu[aá]ndo|d[oó]nde|c[oó]mo|porque|por\s+favor|gracias|hola|buenas|si\s+me|me\s+pod)\b/i;
 
+// Un NOMBRE de fármaco nunca es una palabra de tiempo ("días", "minutos antes",
+// "hace horas"): se valida sobre el nombre ya extraído, no sobre el renglón
+// ("Losartán 50 mg cada 12 horas" es un renglón válido).
+const TIME_WORD_NAME_RE = /\b(d[ií]as?|horas?|minutos?|semanas?|mes(?:es)?|antes|despu[eé]s|hace|cada|durante|desde|hasta)\b/i;
+
 /**
  * Parser de respaldo (sin IA) para la medicación tecleada por el usuario.
  * Separa por renglones y por "," / ";" / " y ", y de cada fragmento saca
@@ -135,7 +140,7 @@ function parseMedicationText(text: string): Array<{ name: string; dose?: string;
     // El nombre suele ser la o las 1-3 primeras palabras "de verdad".
     const words = name.split(' ').filter((w) => w.length > 1 && !/^\d+$/.test(w));
     name = words.slice(0, 3).join(' ').trim();
-    if (name.length >= 3) out.push({ name, dose: dose || undefined, frequency: frequency || undefined });
+    if (name.length >= 3 && !TIME_WORD_NAME_RE.test(name)) out.push({ name, dose: dose || undefined, frequency: frequency || undefined });
   }
   return out;
 }
@@ -372,7 +377,7 @@ export class OcrAiService {
         }))
         // Descarta lo que no parece un fármaco (frases / preguntas que la IA a veces
         // "extrae" de un mensaje que en realidad era una consulta).
-        .filter((m) => m.name && m.name.length >= 3 && m.name.split(/\s+/).length <= 4 && !NOT_A_DRUG_RE.test(m.name));
+        .filter((m) => m.name && m.name.length >= 3 && m.name.split(/\s+/).length <= 4 && !NOT_A_DRUG_RE.test(m.name) && !TIME_WORD_NAME_RE.test(m.name));
 
     // El texto es una pregunta (signo ?) y no trae ninguna dosis → no hay nada que extraer.
     if (input.text && /[?¿]/.test(input.text) && !DOSE_RE.test(input.text)) {
@@ -394,6 +399,10 @@ export class OcrAiService {
             : [];
       const fromAi = normalize(arr);
       if (fromAi.length) return fromAi;
+      // La IA respondió y NO encontró medicamentos ("por 30 días", "15 minutos
+      // antes"…) → no hay nada. Antes igual caía al parser de respaldo y guardaba
+      // basura como "días" o "minutos antes".
+      if (ai) return [];
       // Fallback sin IA: si Niro no está disponible / sin crédito, parseamos el
       // texto tecleado por renglones/comas. "Losartán 50 mg, 1 vez al día".
       return parseMedicationText(input.text);

@@ -293,6 +293,11 @@ export class AdminController {
   }
 
   static async deleteReminder(req: AdminRequest, res: Response): Promise<void> {
+    const own = await prisma.medicationReminder.findFirst({ where: { id: req.params.rid, userId: req.params.id }, select: { id: true } });
+    if (own) {
+      const { AppointmentService } = await import('../services/appointment.service');
+      await AppointmentService.cancelForReminders([own.id]);
+    }
     await prisma.medicationReminder.deleteMany({ where: { id: req.params.rid, userId: req.params.id } });
     res.json({ ok: true });
   }

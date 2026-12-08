@@ -313,6 +313,8 @@ const ACK_WORDS = new Set([
   'perfecto', 'perfe', 'joya', 'barbaro', 'genial', 'buenisimo', 'buenazo', 'buenisima', 'entendido',
   'copiado', 'recibido', 'vale', 'va', 'listo', 'bien', 'excelente', 'muchas', 'mil', 'muy', 'gracia',
   'tuanis', 'aguyje', 'aguije', 'tranqui', 'oka', 'okis',
+  // PT / EN (antes "obrigado" / "thanks" mostraban el menú entero)
+  'obrigado', 'obrigada', 'valeu', 'beleza', 'muito', 'show', 'thanks', 'thank', 'you', 'thx', 'ty', 'great', 'cool', 'fine', 'much', 'perfect',
 ]);
 function isAck(text: string): boolean {
   const t = norm(text)
@@ -344,6 +346,15 @@ const DEFAULT_CONDITIONS: CondOpt[] = [
   { code: 'MARCAPASOS', labelEs: 'Marcapasos / Cardiopatía', labelGn: "Marcapasos / Ñe'ãrasy" },
   { code: 'VALVULAS', labelEs: 'Válvulas cardíacas', labelGn: 'Válvulas cardíacas' },
 ];
+/** Etiquetas PT/EN de las condiciones por defecto (las que cargue el admin con otro código salen en español). */
+const COND_PT: Record<string, string> = {
+  DIABETES: 'Diabetes', EPILEPSIA: 'Epilepsia', HIPERTENSION: 'Hipertensão arterial',
+  MARCAPASOS: 'Marca-passo / Cardiopatia', VALVULAS: 'Válvulas cardíacas',
+};
+const COND_EN: Record<string, string> = {
+  DIABETES: 'Diabetes', EPILEPSIA: 'Epilepsy', HIPERTENSION: 'High blood pressure',
+  MARCAPASOS: 'Pacemaker / Heart disease', VALVULAS: 'Heart valves',
+};
 async function getConditionOptions(): Promise<CondOpt[]> {
   try {
     const rows = await prisma.medicalConditionOption.findMany({
@@ -391,6 +402,17 @@ async function applyConditionChange(userId: string, current: string | null, labe
   const next = remove ? list.filter((c) => c !== label) : list.includes(label) ? list : [...list, label];
   await prisma.user.update({ where: { id: userId }, data: { emergencyConditions: JSON.stringify(next) } });
   return next;
+}
+
+/**
+ * Pedido EXPLÍCITO de empezar el registro de cero. Solo esto borra lo cargado
+ * de alguien que todavía no es socio: "menu", "cancelar", "salir" o "inicio"
+ * a mitad del registro (o con el pago pendiente) NO lo mandan al paso 1.
+ */
+function isHardResetCmd(text: string): boolean {
+  const t = norm(text);
+  if (!t) return false;
+  return /^(reiniciar|reinicio|reiniciar todo|empezar de nuevo|empezar de cero|empezar de vuelta|volver a empezar|comenzar de nuevo|arrancar de nuevo|start over|restart|reset|recomecar|comecar de novo|reiniciar cadastro)$/.test(t);
 }
 
 /** Comando global disponible en CUALQUIER paso: volver a empezar / menú. */
@@ -522,7 +544,19 @@ function parseContactLine(text: string): { name: string; phone: string | null; r
     phone = phoneMatch[1].replace(/[^\d+]/g, '');
     t = (t.slice(0, phoneMatch.index) + ' ' + t.slice(phoneMatch.index + phoneMatch[0].length)).trim();
   }
-  const name = t.replace(/^[,:;\-\s]+|[,:;\-\s]+$/g, '').replace(/\s{2,}/g, ' ').trim() || 'Contacto de Emergencia';
+  // Parentesco SIN paréntesis ("Ana Gómez 0981123456 hermana", "mi mamá Ana …"):
+  // antes quedaba pegado al nombre ("Ana Gómez hermana") y la relación en "Familiar".
+  if (!relMatch) {
+    const REL_RE =
+      /\b(mi\s+|minha\s+|meu\s+|my\s+)?(mam[aá]|madre|pap[aá]|padre|herman[oa]|espos[oa]|marido|mujer|novi[oa]|pareja|hij[oa]|t[ií][oa]|abuel[oa]|prim[oa]|sobrin[oa]|amig[oa]|vecin[oa]|suegr[oa]|cu[ñn]ad[oa]|m[ãa]e|pai|irm[ãa]o?|filh[oa]|av[óo]|namorad[oa]|wife|husband|mother|mom|father|dad|brother|sister|son|daughter|friend|partner)\b/i;
+    const rm = t.match(REL_RE);
+    if (rm && rm.index !== undefined) {
+      const word = rm[2];
+      relationship = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      t = (t.slice(0, rm.index) + ' ' + t.slice(rm.index + rm[0].length)).trim();
+    }
+  }
+  const name = t.replace(/^[,:;\-\s]+|[,:;\-\s]+$/g, '').replace(/[,;]\s*[,;]/g, ',').replace(/\s{2,}/g, ' ').trim() || 'Contacto de Emergencia';
   return { name, phone, relationship };
 }
 
@@ -912,6 +946,16 @@ export class BotStateMachine {
       if (!r) {
         return { replyText: tr('No encontré una orden de pago pendiente a tu nombre. Escribí *PAGAR* y te paso los datos.', 'Ndajuhúi orden de pago. Ehai *PAGAR*.', 'Não encontrei nenhuma ordem de pagamento pendente no seu nome. Digite *PAGAR* e eu te passo os dados.', 'I couldn\'t find a pending payment order in your name. Type *PAY* and I\'ll send you the details.') };
       }
+      if (r.forAppointment) {
+        return {
+          replyText: tr(
+            `🧾 *Recibí tu comprobante de la consulta.*\n\n💰 ${r.formattedAmount}\n🔢 Ref. ${r.referenceCode}\n\nLo verificamos y, apenas se confirme el pago, tu reserva queda *confirmada* y le aviso al doctor.`,
+            `🧾 *Ahupytýma ne comprobante.*\n\n💰 ${r.formattedAmount}\n🔢 Ref. ${r.referenceCode}`,
+            `🧾 *Recebi o comprovante da consulta.*\n\n💰 ${r.formattedAmount}\n🔢 Ref. ${r.referenceCode}\n\nVamos verificar e, assim que o pagamento for confirmado, sua reserva fica *confirmada* e eu aviso o médico.`,
+            `🧾 *Got the receipt for your appointment.*\n\n💰 ${r.formattedAmount}\n🔢 Ref. ${r.referenceCode}\n\nWe'll verify it and, once the payment is confirmed, your booking is *confirmed* and I'll notify the doctor.`
+          ),
+        };
+      }
       return {
         replyText: tr(
           `🧾 *Recibí tu comprobante.*\n\n💰 ${r.formattedAmount}\n🔢 Ref. ${r.referenceCode}\n\n` +
@@ -939,19 +983,19 @@ export class BotStateMachine {
         T(state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
           ? `_Cuando quieras registrarte, elegí tu idioma:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
           : isMember
-            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
+            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENEW* to see how to pay, or *MENU*._')
             : user.status === 'CANCELLED' || user.status === 'EXPIRED'
               ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
               : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"), state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
           ? `_Quando quiser se cadastrar, escolha seu idioma:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
           : isMember
-            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
+            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENEW* to see how to pay, or *MENU*._')
             : user.status === 'CANCELLED' || user.status === 'EXPIRED'
               ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
               : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"), state === 'STEP1_WELCOME' || state === 'UNREGISTERED'
           ? `_Whenever you want to sign up, choose your language:_\n*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`
           : isMember
-            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENOVAR* to see how to pay, or *MENU*._')
+            ? tr('_Escribí *RENOVAR* para ver cómo pagar, o *MENU* para las opciones._', '_Ehai *RENOVAR* térã *MENU*._', '_Escreva *RENOVAR* para ver como pagar, ou *MENU*._', '_Type *RENEW* to see how to pay, or *MENU*._')
             : user.status === 'CANCELLED' || user.status === 'EXPIRED'
               ? tr('_Escribí *PAGAR* y te paso los datos para reactivar tu cuenta._', '_Ehai *PAGAR*._', '_Escreva *PAGAR* para reativar sua conta._', '_Type *PAGAR* to reactivate your account._')
               : tr('_Seguimos con tu registro: respondé lo último que te pedí._', '_Jasegi: embohovái pe ajerure va\'ekue._', '_Continuamos seu cadastro: responda o último que pedi._', "_Let's continue your sign-up: answer my last question._"));
@@ -992,7 +1036,7 @@ export class BotStateMachine {
     // de nuevo?"), fotos de recetas que nunca se guardaban, y "gracias". Un pedido
     // o una respuesta real se procesa directo: el intérprete de intención decide
     // si responde el paso pendiente o es algo nuevo.
-    const isGreetingOnly = !!cleanText && isSmallTalk(cleanText) && !/graci|aguyj/.test(norm(cleanText));
+    const isGreetingOnly = !!cleanText && isSmallTalk(cleanText) && !/graci|aguyj|obrigad|valeu|thank|thx/.test(norm(cleanText));
     if (
       isMidFlowState &&
       !msg.routed &&
@@ -1037,7 +1081,7 @@ export class BotStateMachine {
             `👍 ${tr('Dale, seguimos.', "Néike, jasegi.", 'Beleza, vamos continuar.', "Sure, let's continue.")}\n\n📍 *${pendingStepLabel(state, lang)}*`,
         };
       }
-      if (isNegative(cleanText) || isResetCmd(cleanText)) {
+      if (/^2$/.test(cleanText.trim()) || isNegative(cleanText) || isHardResetCmd(cleanText)) {
         // "Empezar de nuevo" — se deja pasar al comando global de reinicio de
         // más abajo, que ya sabe resetear bien según user.status.
         forceRestartFromTimeout = true;
@@ -1086,10 +1130,45 @@ export class BotStateMachine {
               `(e.g. "upload test result", "add medication", "change contact").`),
           };
         }
+      } else if (
+        !forceRestartFromTimeout &&
+        !isHardResetCmd(cleanText) &&
+        state !== 'STEP1_WELCOME' &&
+        state !== 'UNREGISTERED'
+      ) {
+        // "menu" / "cancelar" / "salir" / "inicio" de alguien que todavía no es
+        // socio: antes lo mandaban al paso 1 y perdía todo lo cargado (hasta con
+        // la orden de pago ya generada). Ahora: con el pago pendiente lo atiende
+        // su bloque (le recuerda cómo pagar); a mitad del registro se le
+        // recuerda el paso y cómo empezar de cero si de verdad quiere.
+        if (state !== 'AWAITING_PAYMENT_CONFIRMATION') {
+          return {
+            replyText:
+              tr(
+                'Todavía no terminaste tu registro — estabas en:',
+                "Nemohu'ã gueteri nde registro — reime hague:",
+                'Você ainda não terminou seu cadastro — você estava em:',
+                "You haven't finished signing up yet — you were at:"
+              ) +
+              `\n\n📍 *${pendingStepLabel(state, lang)}*\n\n` +
+              tr(
+                '_Respondé eso para seguir, o escribí *REINICIAR* para empezar de cero._',
+                '_Embohovái upéva jasegi hag̃ua, térã ehai *REINICIAR* eñepyrũ jey hag̃ua._',
+                '_Responda isso para continuar, ou escreva *REINICIAR* para começar do zero._',
+                '_Answer that to continue, or type *RESTART* to start from scratch._'
+              ),
+          };
+        }
       } else {
-        // Sin bajar el flag, el cartel de inactividad seguía "abierto" tras
-        // REINICIAR y el siguiente "aceito" se tomaba como "sí, seguir".
-        await updateState('STEP1_WELCOME', { _timeoutPromptShown: false });
+        // REINICIAR de verdad: se borra lo cargado. `updateState` MEZCLA con lo
+        // guardado (nombre, contacto, email, condiciones, el flag del cartel de
+        // inactividad…) y el contacto de emergencia del paso 3 quedaba en la
+        // base → al registrarse de nuevo, contactos duplicados y datos viejos.
+        await prisma.emergencyContact.deleteMany({ where: { userId: user.id } });
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { onboardingState: 'STEP1_WELCOME', onboardingData: JSON.stringify({}) },
+        });
         return {
           replyText:
             `🔄 *Empezamos de nuevo · Ñepyrũ jey · Recomeçar · Start over.*\n\n` +
@@ -1330,6 +1409,20 @@ export class BotStateMachine {
       if (!isLangChoice && wantsBioPassInfo(c)) {
         return { replyText: BIOPASS_PRESENTACION };
       }
+      const langMenuW = `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`;
+      // Catálogo de doctores / "¿cómo reservo?" también DESPUÉS del primer mensaje
+      // (antes solo se miraba en el primero: un "hola" y después "¿qué
+      // especialidades hay?" se tomaba como "elegí español").
+      if (!isLangChoice) {
+        const mW = catalogListMode(c);
+        if (mW) {
+          const cat = await doctorCatalogText(mW);
+          if (cat) return { replyText: T(`${cat}\n\n_Para reservar necesitás registrarte (menos de 3 minutos). Elegí tu idioma:_\n${langMenuW}`, `${cat}\n\n_Para agendar, você precisa se cadastrar (menos de 3 minutos). Escolha seu idioma:_\n${langMenuW}`, `${cat}\n\n_To book, you need to sign up (less than 3 minutes). Choose your language:_\n${langMenuW}`) };
+        }
+        if (wantsHowToReserve(c)) {
+          return { replyText: `${comoReservarText()}\n\n${T('_Para reservar primero registrate. Elegí tu idioma:_', '_Para agendar, primeiro se cadastre. Escolha seu idioma:_', '_To book, sign up first. Choose your language:_')}\n${langMenuW}` };
+        }
+      }
       if (!isLangChoice && !isSmallTalk(cleanText) && cleanText.trim().length >= 4) {
         const ai = await askNiro(cleanText, { scope: 'PRE_REGISTRO', lang });
         if (ai) {
@@ -1341,6 +1434,16 @@ export class BotStateMachine {
               `*[1]* Español 🇪🇸\n*[2]* Guaraní 🇵🇾\n*[3]* Português 🇧🇷\n*[4]* English 🇬🇧`),
           };
         }
+      }
+
+      // Sin elección de idioma ("hola", "oi", vacío…) NO se asume español: antes
+      // un brasileño que reiniciaba y escribía "oi" quedaba registrándose en ES.
+      if (!isLangChoice) {
+        return {
+          replyText:
+            `🌐 *Elegí tu idioma · Eiporavo nde ñe'ẽ · Escolha seu idioma · Choose your language:*\n\n${langMenuW}\n\n` +
+            `_Respondé con el número · Responda com o número · Reply with the number._`,
+        };
       }
 
       // [1] ES · [2] GN · [3] PT · [4] EN
@@ -1570,8 +1673,19 @@ export class BotStateMachine {
             extractedName = keepBest(extractedName, parts[0]);
             extractedCi = keepBest(extractedCi, parts.slice(1).join(' ').replace(/[^0-9]/g, ''));
           } else if (digitRun && !extractedCi) {
-            // Mandaron solo el número de cédula.
+            // Número de cédula, solo o junto al nombre SIN coma ("Pedro Gómez
+            // 1234567", "Me llamo Pedro Gómez y mi cédula es 1.234.567"): antes se
+            // guardaba solo el número y el nombre se perdía.
             extractedCi = keepBest(extractedCi, digitRun.replace(/[^0-9]/g, ''));
+            if (!extractedName) {
+              const rest = cleanText
+                .replace(digitRun, ' ')
+                .replace(/\b(me llamo|mi nombre es|mi nombre|soy|mi c[eé]dula( de identidad)? es|mi c[eé]dula|c[eé]dula( n[°º.]?)?|ci( n[°º.]?)?|n[°º]|nro\.?|numero|número|meu nome [eé]|me chamo|my name is|id( number)?|rg|cpf|y|e|and)\b/gi, ' ')
+                .replace(/[-–—#:,.]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (rest && looksLikeFullName(rest)) extractedName = rest;
+            }
           } else if (!extractedName && !ai?.fullName && !ai?.ciNumber && looksLikeFullName(cleanText)) {
             extractedName = cleanText.trim();
           } else if (!ai?.fullName && !ai?.ciNumber && !digitRun) {
@@ -1598,6 +1712,20 @@ export class BotStateMachine {
         const falta = T(!extractedName && !extractedCi ? 'tu nombre y tu número de cédula' : !extractedName ? 'tu nombre completo' : 'tu número de cédula', !extractedName && !extractedCi ? 'seu nome e o número do documento' : !extractedName ? 'seu nome completo' : 'o número do documento', !extractedName && !extractedCi ? 'your name and your ID card number' : !extractedName ? 'your full name' : 'your ID card number');
         return {
           replyText:
+            (!msg.mediaBuffer
+              ? T(`📝 Me falta ${falta}.\n\n` +
+                (extractedName ? `✅ Tengo: *${extractedName}*\n` : '') +
+                (extractedCi ? `✅ Tengo cédula: *${extractedCi}*\n` : '') +
+                `\nEscribilo, o mandá una *foto de tu cédula* y lo saco de ahí.\n_Ej: Carlos Benítez, 3500200_`,
+                `📝 Falta ${falta}.\n\n` +
+                (extractedName ? `✅ Tenho: *${extractedName}*\n` : '') +
+                (extractedCi ? `✅ Tenho o documento: *${extractedCi}*\n` : '') +
+                `\nEscreva, ou envie uma *foto do seu documento* e eu tiro de lá.\n_Ex: Carlos Benítez, 3500200_`,
+                `📝 I still need ${falta}.\n\n` +
+                (extractedName ? `✅ I have: *${extractedName}*\n` : '') +
+                (extractedCi ? `✅ I have ID card: *${extractedCi}*\n` : '') +
+                `\nType it, or send a *photo of your ID card* and I'll read it.\n_E.g. Carlos Benítez, 3500200_`)
+              : '') ||
             T(`😕 No pude leer bien ${falta} de la foto.\n\n` +
             (extractedName ? `✅ Tengo: *${extractedName}*\n` : '') +
             (extractedCi ? `✅ Tengo cédula: *${extractedCi}*\n` : '') +
@@ -1807,7 +1935,7 @@ export class BotStateMachine {
         replyText: tr(
           `✅ *Contacto de emergencia guardado:* ${contactName} (${contactPhone})\n\n` +
             `🏠 *Paso 4/9 (Domicilio):*\n` +
-            `Escribe tu dirección exacta (calle, número de casa, barrio y ciudad).\n\n` +
+            `Escribí tu dirección exacta (calle, número de casa, barrio y ciudad).\n\n` +
             `_Ejemplo: Avda. Mariscal López 1234, Barrio Villa Morra, Asunción_`,
           `✅ *Nde contacto de emergencia oñeguarda:* ${contactName} (${contactPhone})\n\n` +
             `🏠 *Paso 4/9 (Nde róga renda):*\n` +
@@ -1827,13 +1955,27 @@ export class BotStateMachine {
 
     // STEP 4: ADDRESS
     if (state === 'STEP4_ADDRESS') {
+      // Antes se guardaba CUALQUIER cosa como domicilio: una pregunta ("¿para
+      // qué necesitan mi dirección?"), un saludo o un mensaje vacío.
+      const addrWords = cleanText.trim().split(/\s+/).filter(Boolean).length;
+      const looksLikeQuestion = /[?¿]/.test(cleanText) && addrWords <= 10;
+      if (cleanText.trim().length < 5 || isSmallTalk(cleanText) || isAck(cleanText) || looksLikeQuestion) {
+        return {
+          replyText: tr(
+            `🏠 Necesito tu *domicilio* para la ficha de emergencia (así los rescatistas saben dónde vivís).\n\nEscribí la dirección: calle, número, barrio y ciudad.\n_Ejemplo: Avda. Mariscal López 1234, Villa Morra, Asunción_`,
+            `🏠 Aikotevẽ nde *róga renda* emergencia-pe g̃uarã.\n\nEhai: calle, papapy, barrio ha táva.\n_Techapyrã: Avda. Mariscal López 1234, Villa Morra, Asunción_`,
+            `🏠 Preciso do seu *endereço* para a ficha de emergência (assim o socorro sabe onde você mora).\n\nEscreva: rua, número, bairro e cidade.\n_Exemplo: Av. Mariscal López 1234, Villa Morra, Assunção_`,
+            `🏠 I need your *address* for the emergency card (so responders know where you live).\n\nType: street, number, neighborhood and city.\n_Example: Mariscal López Ave 1234, Villa Morra, Asunción_`
+          ),
+        };
+      }
       await updateState('STEP5_EMAIL', { address: cleanText }, { address: cleanText });
 
       return {
         replyText: tr(
           `✅ *Domicilio registrado.*\n\n` +
             `📧 *Paso 5/9 (Correo Electrónico):*\n` +
-            `Ingresa tu correo electrónico para enviarte facturas, comprobantes y tu respaldo histórico.\n\n` +
+            `Escribí tu correo electrónico para enviarte facturas, comprobantes y tu respaldo histórico.\n_Si no tenés, escribí *OMITIR*._\n\n` +
             `_Ejemplo: usuario@correo.com_`,
           `✅ *Nde róga renda oñeguarda.*\n\n` +
             `📧 *Paso 5/9 (Correo Electrónico):*\n` +
@@ -1841,11 +1983,11 @@ export class BotStateMachine {
             `_Techapyrã: puruhára@correo.com_`,
           `✅ *Endereço registrado.*\n\n` +
             `📧 *Passo 5/9 (E-mail):*\n` +
-            `Informe seu e-mail para enviarmos faturas, comprovantes e seu backup histórico.\n\n` +
+            `Informe seu e-mail para enviarmos faturas, comprovantes e seu backup histórico.\n_Se não tiver, escreva *OMITIR*._\n\n` +
             `_Exemplo: usuario@email.com_`,
           `✅ *Address registered.*\n\n` +
             `📧 *Step 5/9 (Email):*\n` +
-            `Enter your email so we can send invoices, receipts and your historical backup.\n\n` +
+            `Enter your email so we can send invoices, receipts and your historical backup.\n_If you don't have one, type *SKIP*._\n\n` +
             `_Example: user@email.com_`
         ),
       };
@@ -1853,36 +1995,54 @@ export class BotStateMachine {
 
     // STEP 5: EMAIL
     if (state === 'STEP5_EMAIL') {
+      // Antes se guardaba cualquier texto como correo ("buenas tardes", "no
+      // tengo correo"…). Ahora: correo válido, u OMITIR / "no tengo" → sin correo.
+      const emailMatch = cleanText.trim().match(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.[a-z]{2,}/i);
+      const skipEmail = /^(omitir|saltar|no tengo|no tengo correo|no tengo email|sin correo|sin email|ninguno|no|skip|none|no email|i don'?t have|pular|nao tenho|nao tenho email|sem email)$/.test(norm(cleanText));
+      if (!emailMatch && !skipEmail) {
+        return {
+          replyText: tr(
+            `📧 Eso no parece un correo. Escribilo así: *nombre@correo.com*\n\n_Si no tenés correo, escribí *OMITIR*._`,
+            `📧 Upéva ndaha'éi correo. Ehai péicha: *téra@correo.com*\n\n_Ndereguerekói correo ramo, ehai *OMITIR*._`,
+            `📧 Isso não parece um e-mail. Escreva assim: *nome@email.com*\n\n_Se você não tem e-mail, escreva *OMITIR*._`,
+            `📧 That doesn't look like an email. Type it like: *name@email.com*\n\n_If you don't have one, type *SKIP*._`
+          ),
+        };
+      }
+      const email = emailMatch ? emailMatch[0].toLowerCase() : null;
+      const emailShown = email || tr('(sin correo)', '(correo ỹre)', '(sem e-mail)', '(no email)');
+
       const opts = await getConditionOptions();
       const noneIdx = opts.length + 1;
       const otrosIdx = noneIdx + 1;
-      const listEs = T(opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* Ninguna condición\n*(${otrosIdx})* Otros`, opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* Nenhuma condição\n*(${otrosIdx})* Outros`, opts.map((o, i) => `*[${i + 1}]* ${o.labelEs}`).join('\n') + `\n*[${noneIdx}]* None\n*(${otrosIdx})* Other`);
+      const condLabel = (o: CondOpt) => (lang === 'pt' ? COND_PT[o.code] : lang === 'en' ? COND_EN[o.code] : undefined) || o.labelEs;
+      const listEs = T(opts.map((o, i) => `*[${i + 1}]* ${condLabel(o)}`).join('\n') + `\n*[${noneIdx}]* Ninguna condición\n*(${otrosIdx})* Otros`, opts.map((o, i) => `*[${i + 1}]* ${condLabel(o)}`).join('\n') + `\n*[${noneIdx}]* Nenhuma condição\n*(${otrosIdx})* Outros`, opts.map((o, i) => `*[${i + 1}]* ${condLabel(o)}`).join('\n') + `\n*[${noneIdx}]* None\n*(${otrosIdx})* Other`);
       const listGn = opts.map((o, i) => `*[${i + 1}]* ${o.labelGn}`).join('\n') + `\n*[${noneIdx}]* Mba'eve\n*(${otrosIdx})* Ambue`;
 
       await updateState(
         'STEP6_CONDITIONS',
-        { email: cleanText, condLabels: opts.map((o) => o.labelEs), condNoneIdx: noneIdx, condOtrosIdx: otrosIdx },
-        { email: cleanText }
+        { email, condLabels: opts.map((o) => o.labelEs), condNoneIdx: noneIdx, condOtrosIdx: otrosIdx },
+        { email }
       );
 
       return {
         replyText: tr(
-          `✅ *Correo registrado:* ${cleanText}\n\n` +
+          `✅ *Correo registrado:* ${emailShown}\n\n` +
             `🩺 *Paso 6/9 (Datos Médicos Críticos de Emergencia):*\n` +
-            `Selecciona tus condiciones médicas preexistentes respondiendo con los números separados por coma:\n\n` +
+            `Elegí tus condiciones médicas preexistentes respondiendo con los números separados por coma:\n\n` +
             `${listEs}\n\n` +
-            `_Luego escribe también tus alergias severas (ej: "1, 3 - Alergia a Penicilina e Ibuprofeno")_`,
-          `✅ *Nde correo oñeguarda:* ${cleanText}\n\n` +
+            `_Después escribí también tus alergias severas (ej: "1, 3 - Alergia a Penicilina e Ibuprofeno")_`,
+          `✅ *Nde correo oñeguarda:* ${emailShown}\n\n` +
             `🩺 *Paso 6/9 (Nde mba'asy oĩva - Emergencia):*\n` +
             `Eiporavo mba'asy reguerekóva, embohovái umi papapy coma rupive:\n\n` +
             `${listGn}\n\n` +
             `_Upéi ehai avei mba'épa nde alergia hatãva (techapyrã: "1, 3 - Alergia Penicilina ha Ibuprofeno")_`,
-          `✅ *E-mail registrado:* ${cleanText}\n\n` +
+          `✅ *E-mail registrado:* ${emailShown}\n\n` +
             `🩺 *Passo 6/9 (Dados Médicos Críticos de Emergência):*\n` +
             `Selecione suas condições médicas preexistentes respondendo com os números separados por vírgula:\n\n` +
             `${listEs}\n\n` +
             `_Depois escreva também suas alergias graves (ex: "1, 3 - Alergia a Penicilina e Ibuprofeno")_`,
-          `✅ *Email registered:* ${cleanText}\n\n` +
+          `✅ *Email registered:* ${emailShown}\n\n` +
             `🩺 *Step 6/9 (Critical Emergency Medical Data):*\n` +
             `Select your pre-existing medical conditions by replying with the numbers separated by commas:\n\n` +
             `${listEs}\n\n` +
@@ -2002,19 +2162,28 @@ export class BotStateMachine {
     // STEP 6B: BLOOD TYPE / RH
     if (state === 'STEP6B_BLOOD') {
       const RH = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
-      const t = norm(cleanText).toUpperCase().replace(/\s+/g, '');
+      // OJO: NO usar norm() acá — borra los signos del final y "AB-" quedaba
+      // guardado como "AB+" (grupo sanguíneo equivocado en la ficha de emergencia).
+      const t = cleanText
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[−–—]/g, '-')
+        .replace(/\bRH\b|FACTOR|GRUPO|TIPO|SANGUINEO|SOY|MI|ES|[\s.:]/g, '')
+        .replace(/^0(?=[+-]|POS|NEG|$)/, 'O');
       let bloodType: string | null = null;
-      const n = parseInt(cleanText.trim(), 10);
+      const n = /^\d+$/.test(cleanText.trim()) ? parseInt(cleanText.trim(), 10) : NaN;
+      const dontKnow = /^(no se|no lo se|ni idea|nose|nao sei|nao lo sei|i don'?t know|dont know|unknown|ndaikuaai)$/.test(norm(cleanText));
       if (n >= 1 && n <= 8) bloodType = RH[n - 1];
-      else if (n === 9) bloodType = null;
+      else if (n === 9 || dontKnow) bloodType = null;
       else {
-        const m = t.match(/^(AB|A|B|O)\s*(\+|-|POS|NEG|POSITIVO|NEGATIVO)?$/);
+        const m = t.match(/^(AB|A|B|O)(\+|-|POS|NEG|POSITIVO|NEGATIVO|POSITIVE|NEGATIVE)?$/);
         if (m) {
           const sign = /(-|NEG)/.test(m[2] || '') ? '-' : '+';
           bloodType = `${m[1]}${sign}`;
         }
       }
-      if (!bloodType && n !== 9) {
+      if (!bloodType && n !== 9 && !dontKnow) {
         return {
           replyText: tr(
             `Elegí un número del *1 al 9* para tu grupo sanguíneo (9 = no lo sé).`,
@@ -2089,7 +2258,12 @@ export class BotStateMachine {
     }
 
     if (state === 'STEP7_PIN') {
-      const pinMatch = cleanText.match(/\b\d{4}\b/);
+      // Solo el PIN: antes CUALQUIER número de 4 cifras de una frase ("el año
+      // 2024 nací") quedaba como PIN. Se aceptan "1234", "1 2 3 4" o "mi pin es 1234".
+      const pinOnly = norm(cleanText)
+        .replace(/\b(mi|meu|my|pin|es|e|is|el|o|seria|será|sera|quiero|quero|want)\b/g, '')
+        .replace(/[\s.\-]/g, '');
+      const pinMatch = /^\d{4}$/.test(pinOnly) ? [pinOnly] : null;
       if (!pinMatch) {
         return {
           replyText: tr(
@@ -2802,9 +2976,11 @@ export class BotStateMachine {
           .replace(/\.[a-z0-9]+$/i, '')
           .replace(/[_-]+/g, ' ')
           .trim();
-        const title = baseName && baseName.length > 2 && !/^(estudio|image|img|photo|whatsapp|documento|scan|file)/i.test(baseName)
+        // Nombres genéricos o INTERNOS (el archivo temporal "pending_<userId>_<ts>"
+        // salía como título: "pending ee346d33 5b3f … 1796695402751").
+        const title = baseName && baseName.length > 2 && !/^(estudio|image|img|photo|whatsapp|documento|scan|file|pending|study|med|rx|upload|tmp|temp)\b/i.test(baseName) && !/\b[0-9a-f]{8}\b|\d{12,}/i.test(baseName)
           ? baseName.slice(0, 80)
-          : `Documento médico ${new Date().toLocaleDateString('es-PY', { timeZone: config.timezone })}`;
+          : `${T('Documento médico', 'Documento médico', 'Medical document')} ${new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : lang === 'pt' ? 'pt-BR' : 'es-PY', { timeZone: config.timezone })}`;
         await prisma.medicalStudy.create({
           data: { userId: user!.id, title, studyType: 'OTHER', studyDate: new Date(), fileUrl: saved.fileUrl },
         });
@@ -2951,40 +3127,44 @@ export class BotStateMachine {
         range: 'ACTIVE_REMIND_RANGE',
         '': 'ACTIVE_REMIND_CONFIRM',
       };
+      // Preguntas del diálogo guiado de recordatorios — en el idioma del socio
+      // (antes salían siempre en español, también para socios PT/EN).
       const remindQuestion = (step: string, d: Partial<ReminderDraft>): string => {
+        const appt = d.kind === 'APPOINTMENT';
         switch (step) {
           case 'name':
-            return d.kind === 'APPOINTMENT'
-              ? '🩺 ¿De qué es el turno? (ej: _"Cardiólogo"_, _"Control con la Dra. López"_)'
-              : '💊 ¿Cómo se llama el medicamento?';
+            return appt
+              ? T('🩺 ¿De qué es el turno? (ej: _"Cardiólogo"_, _"Control con la Dra. López"_)', '🩺 De que é a consulta? (ex: _"Cardiologista"_, _"Retorno com a Dra. López"_)', '🩺 What is the appointment for? (e.g. _"Cardiologist"_, _"Check-up with Dr. López"_)')
+              : T('💊 ¿Cómo se llama el medicamento?', '💊 Qual é o nome do medicamento?', "💊 What's the name of the medication?");
           case 'sched':
-            return (
-              '⏰ ¿Cada cuánto lo tomás?\n' +
-              '*[1]* cada 2 h · *[2]* cada 4 h · *[3]* cada 6 h · *[4]* cada 8 h · *[5]* cada 12 h\n' +
-              '_O escribime otro intervalo ("cada 10 horas", "cada 2 días") o los horarios fijos ("08:00 y 20:00")._'
+            return T(
+              '⏰ ¿Cada cuánto lo tomás?\n*[1]* cada 2 h · *[2]* cada 4 h · *[3]* cada 6 h · *[4]* cada 8 h · *[5]* cada 12 h\n_O escribime otro intervalo ("cada 10 horas", "cada 2 días") o los horarios fijos ("08:00 y 20:00")._',
+              '⏰ De quanto em quanto você toma?\n*[1]* a cada 2 h · *[2]* a cada 4 h · *[3]* a cada 6 h · *[4]* a cada 8 h · *[5]* a cada 12 h\n_Ou escreva outro intervalo ("a cada 10 horas", "a cada 2 dias") ou horários fixos ("08:00 e 20:00")._',
+              '⏰ How often do you take it?\n*[1]* every 2 h · *[2]* every 4 h · *[3]* every 6 h · *[4]* every 8 h · *[5]* every 12 h\n_Or type another interval ("every 10 hours", "every 2 days") or fixed times ("08:00 and 20:00")._'
             );
           case 'last':
-            return '🕒 ¿Cuándo tomaste la última vez? (ej: _"hace 1 hora"_, _"recién"_, _"a las 14:00"_)';
+            return T('🕒 ¿Cuándo tomaste la última vez? (ej: _"hace 1 hora"_, _"recién"_, _"a las 14:00"_)', '🕒 Quando você tomou pela última vez? (ex: _"há 1 hora"_, _"agora há pouco"_, _"às 14:00"_)', '🕒 When did you last take it? (e.g. _"1 hour ago"_, _"just now"_, _"at 14:00"_)');
           case 'dose':
-            return '💊 ¿Qué cantidad por toma? (ej: _"1 comprimido"_, _"10 ml"_, _"1 cucharada"_)\n_Escribí *NADA* si no aplica._';
+            return T('💊 ¿Qué cantidad por toma? (ej: _"1 comprimido"_, _"10 ml"_, _"1 cucharada"_)\n_Escribí *NADA* si no aplica._', '💊 Qual a quantidade por dose? (ex: _"1 comprimido"_, _"10 ml"_, _"1 colher"_)\n_Escreva *NADA* se não se aplica._', '💊 How much per dose? (e.g. _"1 tablet"_, _"10 ml"_, _"1 spoon"_)\n_Type *NADA* if it doesn\'t apply._');
           case 'when':
-            return '📅 ¿Qué día y hora es el turno? (ej: _"mañana 9:00"_, _"15/10 a las 14:30"_)';
+            return T('📅 ¿Qué día y hora es el turno? (ej: _"mañana 9:00"_, _"15/10 a las 14:30"_)', '📅 Que dia e hora é a consulta? (ex: _"amanhã 9:00"_, _"15/10 às 14:30"_)', '📅 What day and time is the appointment? (e.g. _"tomorrow 9:00"_, _"15/10 at 14:30"_)');
           case 'range':
-            return d.kind === 'APPOINTMENT'
-              ? '📆 ¿*Desde cuándo* y *hasta cuándo* te aviso de esta cita?\n' +
-                '• _"del 01/10/2026 al 14/10/2026"_\n' +
-                '• _"hasta el 14 de octubre"_\n\n' +
-                '_Escribí *LISTO* para lo normal: te aviso hasta el día del turno y después para solo._'
-              : '📆 ¿*Desde cuándo* y *hasta cuándo* te aviso?\n' +
-                '• _"desde hoy por 7 días"_\n' +
-                '• _"del 01/10/2026 al 31/10/2026"_\n' +
-                '• _"hasta el 30 de abril"_\n\n' +
-                '_Escribí *SIEMPRE* si es un tratamiento permanente (no se corta solo)._';
+            return appt
+              ? T(
+                  '📆 ¿*Desde cuándo* y *hasta cuándo* te aviso de esta cita?\n• _"del 01/10/2026 al 14/10/2026"_\n• _"hasta el 14 de octubre"_\n\n_Escribí *LISTO* para lo normal: te aviso hasta el día del turno y después para solo._',
+                  '📆 *Desde quando* e *até quando* te aviso desta consulta?\n• _"de 01/10/2026 a 14/10/2026"_\n• _"até 14 de outubro"_\n\n_Escreva *LISTO* para o normal: aviso até o dia da consulta e depois paro sozinho._',
+                  '📆 *From when* and *until when* should I remind you of this appointment?\n• _"from 01/10/2026 to 14/10/2026"_\n• _"until October 14"_\n\n_Type *LISTO* for the usual: I remind you until the day of the appointment and then stop._'
+                )
+              : T(
+                  '📆 ¿*Desde cuándo* y *hasta cuándo* te aviso?\n• _"desde hoy por 7 días"_\n• _"del 01/10/2026 al 31/10/2026"_\n• _"hasta el 30 de abril"_\n\n_Escribí *SIEMPRE* si es un tratamiento permanente (no se corta solo)._',
+                  '📆 *Desde quando* e *até quando* te aviso?\n• _"desde hoje por 7 dias"_\n• _"de 01/10/2026 a 31/10/2026"_\n• _"até 30 de abril"_\n\n_Escreva *SIEMPRE* se for um tratamento contínuo (não para sozinho)._',
+                  '📆 *From when* and *until when* should I remind you?\n• _"from today for 7 days"_\n• _"from 01/10/2026 to 31/10/2026"_\n• _"until April 30"_\n\n_Type *SIEMPRE* if it is an ongoing treatment (it never stops on its own)._'
+                );
           case 'lead':
-            return (
-              '⏱️ ¿Con cuánta anticipación te aviso? Escribime lo que quieras — ' +
-              '_"10 minutos antes"_, _"media hora antes"_, _"2 horas antes"_, _"el día antes"_… lo que necesites.\n' +
-              '_Si no estás seguro, escribí *LISTO* y te aviso 30 minutos antes (y de nuevo 10 minutos antes)._'
+            return T(
+              '⏱️ ¿Con cuánta anticipación te aviso? Escribime lo que quieras — _"10 minutos antes"_, _"media hora antes"_, _"2 horas antes"_, _"el día antes"_… lo que necesites.\n_Si no estás seguro, escribí *LISTO* y te aviso 30 minutos antes (y de nuevo 10 minutos antes)._',
+              '⏱️ Com quanta antecedência te aviso? Escreva o que quiser — _"10 minutos antes"_, _"meia hora antes"_, _"2 horas antes"_, _"1 dia antes"_…\n_Se não tiver certeza, escreva *LISTO* e te aviso 30 minutos antes (e de novo 10 minutos antes)._',
+              '⏱️ How far in advance should I remind you? Type whatever you like — _"10 minutes before"_, _"half an hour before"_, _"2 hours before"_, _"1 day before"_…\n_If unsure, type *LISTO* and I\'ll remind you 30 minutes before (and again 10 minutes before)._'
             );
           default:
             return '';
@@ -3777,6 +3957,7 @@ export class BotStateMachine {
       if (state === 'ACTIVE_CONFIRM_DELETE' && !msg.mediaBuffer) {
         const pd = getTempData().pendingDelete as { ids: string[]; label: string; kind?: string } | undefined;
         if (pd?.ids?.length && isAffirmative(cleanText)) {
+          await AppointmentService.cancelForReminders(pd.ids);
           const { count } = await prisma.medicationReminder.deleteMany({ where: { userId: user.id, id: { in: pd.ids } } });
           await updateState(reminderHome(pd.kind), { pendingDelete: null, rdraft: null });
           const rest = pd.kind === 'APPOINTMENT' ? await listAppointments() : pd.kind === 'MED' ? await listMedReminders() : await listForUser();
@@ -3847,8 +4028,11 @@ export class BotStateMachine {
       if (subMode === 'ACTIVE_DOC_PICK' || subMode === 'ACTIVE_DOC_DAY' || subMode === 'ACTIVE_DOC_SLOT' || subMode === 'ACTIVE_DOC_CONFIRM') {
         const dd = docDraft();
         const clean = cleanText.trim();
-        if (/^(cancelar|salir|menu|men[uú]|0|volver|listo)$/i.test(norm(clean))) {
+        if (/^(cancelar|cancel|salir|sair|exit|menu|men[uú]|0|volver|listo)$/i.test(norm(clean))) {
           await updateState('ACTIVE_MEMBER', { docdraft: null });
+          // "menu" = quiere ver el menú: se lo mostramos de una (antes solo
+          // decía "cancelé la reserva" y había que escribir MENU otra vez).
+          if (/^(menu|men[uú]|0)$/i.test(norm(clean))) return BotStateMachine.handleMessage({ ...msg, body: 'menu', routed: true });
           return { replyText: tr('👍 Listo, cancelé la reserva.', '👍 Oĩma.', '👍 Pronto, cancelei a reserva.', '👍 Done, I canceled the booking.') };
         }
         const n = parseInt(clean, 10);
@@ -3876,9 +4060,17 @@ export class BotStateMachine {
           return { replyText: T(`📋 *Confirmá tu reserva:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Sí, reservar   *[2]* No`, `📋 *Confirme sua reserva:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Sim, reservar   *[2]* Não`, `📋 *Confirm your booking:*\n\n🩺 *${doctor?.fullName}*\n📅 ${dayKeyLabel(dd.dateKey)}\n🕒 ${hhmm}${payNote}\n\n*[1]* Yes, book   *[2]* No`) };
         }
         // ACTIVE_DOC_CONFIRM
-        if (!/^(1|si|sí|dale|confirmar|ok|reservar)$/i.test(norm(clean))) {
+        // Antes cualquier cosa distinta de "1/si/ok/dale…" CANCELABA en silencio
+        // ("yes", "sí, reservar" —el texto del propio botón—, "confirmo").
+        const nc = norm(clean);
+        const yesBook = /^(1|s[ií]|sim|yes|y|yep|yeah|ok|okay|dale|listo|claro|perfecto|confirm\w*|reserv\w*|agend\w*|book\w*)\b/.test(nc) || isAffirmative(clean);
+        const noBook = /^(2|no|nao|não|nop|nope)\b/.test(nc) || isNegative(clean);
+        if (noBook && !yesBook) {
           await updateState('ACTIVE_MEMBER', { docdraft: null });
           return { replyText: tr('👍 Listo, no reservé nada.', '👍 Oĩma.', '👍 Pronto, não agendei nada.', '👍 Done, I didn\'t book anything.') };
+        }
+        if (!yesBook) {
+          return { replyText: tr('¿Confirmo la reserva? Respondé *1* (sí, reservar) o *2* (no).', 'Ehai *1* (héẽ) térã *2* (nahániri).', 'Confirmo a reserva? Responda *1* (sim, agendar) ou *2* (não).', 'Shall I book it? Reply *1* (yes, book) or *2* (no).') };
         }
         const whenAt = dd.whenIso ? new Date(dd.whenIso) : MedicationReminderService.localDateTime(dd.dateKey, dd.hhmm);
         if (!whenAt || isNaN(whenAt.getTime())) {
@@ -3895,19 +4087,24 @@ export class BotStateMachine {
         if (res.needsPayment && res.payText) {
           return { replyText: T(`🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}.\n\n⚠️ *Queda confirmada cuando pagues la consulta:*\n\n${res.payText}`, `🩺 *Reserva criada* com *${doctor?.fullName}* para ${whenLabel}.\n\n⚠️ *Ela fica confirmada quando você pagar a consulta:*\n\n${res.payText}`, `🩺 *Booking created* with *${doctor?.fullName}* for ${whenLabel}.\n\n⚠️ *It will be confirmed once you pay for the consultation:*\n\n${res.payText}`) };
         }
+        if (res.needsPayment) {
+          // La cita quedó PENDIENTE de pago pero no se pudo armar el cobro: antes
+          // caía en "✅ Turno confirmado… Ya avisé al doctor" (falso).
+          return { replyText: T(`🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}, *pendiente de pago*.\n\n⚠️ No pude generar el link de pago ahora. Escribí *SOPORTE* y te ayudamos a pagarla.`, `🩺 *Reserva criada* com *${doctor?.fullName}* para ${whenLabel}, *pendente de pagamento*.\n\n⚠️ Não consegui gerar o link de pagamento agora. Escreva *SUPORTE* e te ajudamos.`, `🩺 *Booking created* with *${doctor?.fullName}* for ${whenLabel}, *pending payment*.\n\n⚠️ I couldn't create the payment link right now. Type *SUPPORT* and we'll help you pay.`) };
+        }
         return { replyText: T(`✅ *Turno confirmado* con *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 Te voy a recordar antes de la cita. Ya avisé al doctor.`, `✅ *Consulta confirmada* com *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 Vou te lembrar antes da consulta. Já avisei o médico.`, `✅ *Appointment confirmed* with *${doctor?.fullName}*\n📅 ${whenLabel}\n\n🔔 I'll remind you before the appointment. I've already notified the doctor.`) };
       }
 
       // Saludo suelto ("hola", "buenas tardes"): sin IA. Con algo a medias, se lo
       // recuerda; si no, menú.
-      if (!msg.mediaBuffer && isSmallTalk(cleanText) && !/graci|aguyj/.test(norm(cleanText)) && !['ACTIVE_REMIND_CONFIRM', 'ACTIVE_RX_CONFIRM'].includes(subMode)) {
+      if (!msg.mediaBuffer && isSmallTalk(cleanText) && !/graci|aguyj|obrigad|valeu|thank|thx/.test(norm(cleanText)) && !['ACTIVE_REMIND_CONFIRM', 'ACTIVE_RX_CONFIRM'].includes(subMode)) {
         if (hardPending) return { replyText: `👋 ${tr('¡Hola!', "Mba'éichapa!", 'Olá!', 'Hi!')}` + pendingNote() };
         await leaveSoftMode();
         return { replyText: activeMenu() };
       }
 
       // "gracias" / "ok" sueltos: sin IA (respuesta inmediata), sin tocar el paso pendiente.
-      if (!msg.mediaBuffer && subMode !== 'ACTIVE_REMIND_CONFIRM' && subMode !== 'ACTIVE_RX_CONFIRM' && /graci|aguyj/.test(norm(cleanText)) && isAck(cleanText)) {
+      if (!msg.mediaBuffer && subMode !== 'ACTIVE_REMIND_CONFIRM' && subMode !== 'ACTIVE_RX_CONFIRM' && /graci|aguyj|obrigad|valeu|thank|thx/.test(norm(cleanText)) && isAck(cleanText)) {
         return {
           replyText:
             tr('¡De nada! 🙂', "Ndaipóri mba'eve! 🙂", 'De nada! 🙂', 'You\'re welcome! 🙂') +
@@ -4375,9 +4572,24 @@ export class BotStateMachine {
       }
 
       // Salir de un sub-modo de carga → cierre lindo según el contexto.
-      if (subMode !== 'ACTIVE_MEMBER' && /^(listo|menu|men[uú]|0|sal[ií]r?|volver|cancelar|terminar)$/i.test(cleanText.replace(/[.!¡]+/g, '').trim())) {
+      // OJO: en los pasos de avisos ("¿cuándo te aviso? … escribí LISTO para lo
+      // normal") "listo" ES la respuesta del paso: antes se tomaba como "salir" y el
+      // turno/recordatorio a medio cargar se tiraba diciendo "quedaron guardados".
+      const listoAnswersStep = /^listo$/i.test(cleanText.replace(/[.!¡]+/g, '').trim()) && ['ACTIVE_REMIND_RANGE', 'ACTIVE_REMIND_LEAD', 'ACTIVE_REMIND_CONFIRM'].includes(subMode);
+      if (subMode !== 'ACTIVE_MEMBER' && !listoAnswersStep && /^(listo|menu|men[uú]|0|sal[ií]r?|volver|cancelar|terminar)$/i.test(cleanText.replace(/[.!¡]+/g, '').trim())) {
         const wantsMenu = /^(menu|men[uú]|0)$/i.test(cleanText);
+        // ¿Quedaba un recordatorio/turno a medio cargar (todavía sin guardar)?
+        const pendingDraft = subMode.startsWith('ACTIVE_REMIND_') && !!getTempData().rdraft;
         await updateState('ACTIVE_MEMBER', { rdraft: null });
+        if (pendingDraft) {
+          const discarded = tr(
+            `👍 Salí. *No guardé* el recordatorio que estabas cargando.`,
+            `👍 Asẽma. *Nañongatúi* pe momandu'a.`,
+            `👍 Saí. *Não salvei* o lembrete que você estava criando.`,
+            `👍 Exited. I *didn't save* the reminder you were creating.`
+          );
+          return { replyText: wantsMenu ? `${discarded}\n\n${activeMenu()}` : `${discarded}\n\n_${tr('Escribí *MENU* para ver las opciones.', 'Ehai *MENU*.', 'Escreva *MENU* para ver as opções.', 'Type *MENU* to see the options.')}_` };
+        }
         if (wantsMenu) return { replyText: activeMenu() };
         const isUpload = ['ACTIVE_UPLOAD_MED', 'ACTIVE_UPLOAD_RX', 'ACTIVE_UPLOAD_STUDY', 'ACTIVE_RX_CONFIRM', 'ACTIVE_ASK_CATEGORY'].includes(subMode);
         const isReminder = subMode === 'ACTIVE_REMINDER' || subMode === 'ACTIVE_APPOINTMENTS' || subMode.startsWith('ACTIVE_REMIND_');
@@ -4401,7 +4613,7 @@ export class BotStateMachine {
       // como dato en ningún sub-modo (antes "gracias" tras una respuesta daba error de
       // "no entendí el medicamento"). No cambia de estado.
       if (!msg.mediaBuffer && !subMode.startsWith('ACTIVE_REMIND_') && (isAck(cleanText) || /^[\u{1F44D}\u{1F64F}\u{1F44C}✅😊🙂]+$/u.test(cleanText.trim()))) {
-        const isThanks = /graci|aguyj|aguij/i.test(norm(cleanText));
+        const isThanks = /graci|aguyj|aguij|obrigad|valeu|thank|thx/i.test(norm(cleanText));
         const head = isThanks ? tr('¡De nada! 🙂', 'Ndaipóri mba\'e! 🙂', 'De nada! 🙂', 'You\'re welcome! 🙂') : '👍';
         const tail =
           subMode === 'ACTIVE_MEMBER'
@@ -4421,6 +4633,8 @@ export class BotStateMachine {
           const where: { userId: string; kind?: string } = { userId: user.id };
           if (delScope === 'MED') where.kind = 'MED';
           else if (delScope === 'APPT') where.kind = 'APPOINTMENT';
+          // Turnos de doctor del catálogo: cancelar la reserva (libera el horario).
+          await AppointmentService.cancelForReminders((await prisma.medicationReminder.findMany({ where, select: { id: true } })).map((r) => r.id));
           const { count } = await prisma.medicationReminder.deleteMany({ where });
           await updateState('ACTIVE_MEMBER', { rdraft: null });
           const label =
@@ -4635,7 +4849,7 @@ export class BotStateMachine {
       // Sub-modo: confirmar si sumar los medicamentos de la receta a "medicación actual"
       if (subMode === 'ACTIVE_RX_CONFIRM') {
         const pending = (getTempData().pendingRxMeds || []) as Array<{ name: string; dose?: string; frequency?: string }>;
-        if (cleanText === '1' || /^s[ií]$/i.test(cleanText) || /\bsi\b/.test(lc)) {
+        if (cleanText === '1' || /^s[ií]$/i.test(cleanText) || /\b(si|sim|yes|yeah|yep)\b/.test(lc) || (isAffirmative(cleanText) && !isNegative(cleanText))) {
           const { list, added, updated } = mergeMedications(meds, pending, 'receta');
           await persistMeds(list);
           const conflicts = medicationConflicts(list, user.severeAllergies, user.contraindicatedMeds);
@@ -4978,6 +5192,7 @@ export class BotStateMachine {
           if (!target) return { replyText: tr(`No hay ${apptMode ? 'una cita' : 'un recordatorio'} *${idx + 1}* en esta lista.`, `Ndaipóri *${idx + 1}*.`, `Não há ${apptMode ? 'uma consulta' : 'um lembrete'} *${idx + 1}* nesta lista.`, `There's no ${apptMode ? 'appointment' : 'reminder'} *${idx + 1}* in this list.`) + '\n\n' + showList() };
           const verb = cmd[1].toLowerCase();
           if (/^(borrar|eliminar|quitar|sacar|cancelar)/.test(verb)) {
+            await AppointmentService.cancelForReminders([target.id]);
             await prisma.medicationReminder.delete({ where: { id: target.id } });
             return { replyText: tr(`🗑️ ${apptMode ? 'Cancelé la cita' : 'Borré el recordatorio de'} *${target.medication}*.`, `🗑️ Aipe'a *${target.medication}*.`, `🗑️ ${apptMode ? 'Cancelei a consulta' : 'Apaguei o lembrete de'} *${target.medication}*.`, `🗑️ ${apptMode ? 'Cancelled the appointment' : 'Deleted the reminder for'} *${target.medication}*.`) + '\n\n' + showList(await list()) };
           }
@@ -4990,7 +5205,11 @@ export class BotStateMachine {
         // edición) y pregunta qué campo cambiar. Reusa TODO el diálogo guiado
         // existente (NAME/SCHED/WHEN/DOSE/LEAD, con su respaldo de IA incluido) —
         // advanceRemind() detecta `draft.id` y actualiza en vez de crear.
-        const editCmd = cleanText.match(/^editar\s+(\d{1,2})/i);
+        // "cambiá el horario del 1 a las 9" / "modificar el 2" → editar N (antes,
+        // sin IA, creaba un recordatorio nuevo llamado "Cambiá horario del").
+        const editCmd =
+          cleanText.match(/^editar\s+(\d{1,2})/i) ||
+          norm(cleanText).match(/^(?:cambia\w*|cambi[aá]|modific\w*|mov[eé]\w*|edit\w*|corregi\w*)\s+(?:el\s+|la\s+|los\s+)?(?:horarios?|hora|recordatorio|turno|cita|alarma)?\s*(?:del|de\s+la|de|el|la|n[°º.]?|nro\.?|numero|#)?\s*(\d{1,2})\b/);
         if (editCmd) {
           const idx = parseInt(editCmd[1], 10) - 1;
           const target = rows[idx];
@@ -5123,8 +5342,9 @@ export class BotStateMachine {
         // "gracias" / "ok" / "dale" en medio del diálogo guiado: no es una
         // respuesta al paso → se acusa amable y se mantiene el estado (sin
         // volcar listas ni tirar "no entendí").
-        if (state !== 'ACTIVE_REMIND_CONFIRM' && (isAck(cleanText) || /^[\u{1F44D}\u{1F64F}\u{1F44C}✅😊🙂]+$/u.test(cleanText.trim()))) {
-          const isThanks = /graci|aguyj|aguij/i.test(norm(cleanText));
+        // En RANGE/LEAD "dale/ok/listo" SÍ responde el paso (= "lo normal").
+        if (state !== 'ACTIVE_REMIND_CONFIRM' && !(['ACTIVE_REMIND_RANGE', 'ACTIVE_REMIND_LEAD', 'ACTIVE_REMIND_DOSE'].includes(state) && !/graci|aguyj|aguij|obrigad|thank/i.test(norm(cleanText))) && (isAck(cleanText) || /^[\u{1F44D}\u{1F64F}\u{1F44C}✅😊🙂]+$/u.test(cleanText.trim()))) {
+          const isThanks = /graci|aguyj|aguij|obrigad|valeu|thank|thx/i.test(norm(cleanText));
           return {
             replyText:
               T((isThanks ? '¡De nada! 🙂' : '👍') +
@@ -5196,6 +5416,13 @@ export class BotStateMachine {
             draft.times = [];
             return advanceRemind(draft);
           }
+          // "1 comprimido" / "2 pastillas" / "500 mg" acá es la DOSIS, no un horario:
+          // antes quedaba como "a la 01:00". Se guarda como dosis y se repregunta.
+          if (/^\s*(\d+(?:[.,]\d+)?|un[ao]?|dos|tres|media|uma?)\s*(comprimidos?|pastillas?|tabletas?|c[aá]psulas?|mg|ml|gotas?|cucharadas?|cucharaditas?|sobres?|puffs?|inhalaciones?|ampollas?|unidades?|ui|pills?|tablets?|drops?|capsules?)\b/i.test(cleanText)) {
+            draft.dose = cleanText.trim().slice(0, 60);
+            await updateState('ACTIVE_REMIND_SCHED', { rdraft: draft });
+            return { replyText: T(`👍 Anoté la dosis: *${draft.dose}*.\n\n¿*Cada cuánto* lo tomás? Respondé *1*–*5* o escribí los horarios (ej: _"cada 8 horas"_ o _"08:00 y 20:00"_).`, `👍 Anotei a dose: *${draft.dose}*.\n\n*De quanto em quanto* você toma? Responda *1*–*5* ou digite os horários (ex: _"a cada 8 horas"_ ou _"08:00 e 20:00"_).`, `👍 Got the dose: *${draft.dose}*.\n\n*How often* do you take it? Reply *1*–*5* or type the times (e.g. _"every 8 hours"_ or _"08:00 and 20:00"_).`) };
+          }
           const times = parseTimesLoose(cleanText);
           if (times.length) {
             draft.scheduleKind = 'CLOCK';
@@ -5214,7 +5441,7 @@ export class BotStateMachine {
 
         if (state === 'ACTIVE_REMIND_DOSE') {
           // "nada" / "no" / "sí" / "ok" / "dale" → sin dosis (no lo tomamos literal).
-          draft.dose = /^(nada|no|no\s+aplica|ningun[ao]?|omitir|skip|-|s[ií]|ok+|dale|listo|sin\s+dosis)$/i.test(cleanText.trim())
+          draft.dose = /^(nada|no|no\s+aplica|ningun[ao]?|omitir|skip|-|s[ií]|sim|yes|ok+|okay|dale|listo|pronto|done|sin\s+dosis|none|nao|não|nenhuma?)$/i.test(cleanText.trim())
             ? null
             : cleanText.trim().slice(0, 60) || null;
           return advanceRemind(draft);
@@ -5223,11 +5450,31 @@ export class BotStateMachine {
         // Vigencia del recordatorio: desde cuándo empieza a avisar y cuándo para solo.
         if (state === 'ACTIVE_REMIND_RANGE') {
           draft.rangeAsked = true;
-          const txt = cleanText.trim();
+          // PT/EN → el vocabulario que entienden los parsers de fechas (español).
+          const MONTHS: Record<string, string> = {
+            january: 'enero', janeiro: 'enero', february: 'febrero', fevereiro: 'febrero', march: 'marzo', marco: 'marzo', 'março': 'marzo',
+            april: 'abril', may: 'mayo', maio: 'mayo', june: 'junio', junho: 'junio', july: 'julio', julho: 'julio', august: 'agosto',
+            september: 'septiembre', setembro: 'septiembre', october: 'octubre', outubro: 'octubre', november: 'noviembre', novembro: 'noviembre',
+            december: 'diciembre', dezembro: 'diciembre',
+          };
+          const txt = cleanText
+            .trim()
+            .toLowerCase()
+            .replace(/\b(sempre|always|forever|ongoing|permanent)\b/g, 'siempre')
+            .replace(/^(pronto|done|usual|normal)$/, 'listo')
+            .replace(/\b(hoje|today)\b/g, 'hoy')
+            .replace(/\b(starting|a partir de|from)\b/g, 'desde')
+            .replace(/\b(until|till|até|ate)\b/g, 'hasta')
+            .replace(/\bfor\b|\bdurante\b/g, 'por')
+            .replace(/\bdays?\b|\bdias\b/g, 'días')
+            .replace(/\bweeks?\b/g, 'semanas')
+            .replace(/\bmonths?\b|\bmeses\b/g, 'meses')
+            .replace(/\b(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s+(to|a)\s+(\d{1,2}\/\d{1,2})/g, '$1 al $3')
+            .replace(/\b(january|janeiro|february|fevereiro|march|março|marco|april|may|maio|june|junho|july|julho|august|september|setembro|october|outubro|november|novembro|december|dezembro)\b/g, (m) => MONTHS[m] || m);
           // En una cita, "LISTO" = lo normal (avisa hasta el turno y después para
           // solo, porque el cron la desactiva al pasar la hora). En medicación,
           // "SIEMPRE" = tratamiento sin fecha de corte.
-          if (/^(siempre|permanente|sin\s*(fecha|fin|limite)|indefinido|todo\s*el\s*tiempo|para\s*siempre|no\s*se[ck]?|listo|normal|lo\s*normal|como\s*siempre|dale|ok)$/i.test(norm(txt))) {
+          if (/^(siempre|permanente|sin\s*(fecha|fin|limite)|indefinido|todo\s*el\s*tiempo|para\s*siempre|no\s*se[ck]?|listo|normal|lo\s*normal|como\s*siempre|dale|ok|okey|okay|si|sim|yes|bueno|esta\s*bien|perfecto|de\s*acuerdo)$/i.test(norm(txt))) {
             draft.startsAt = undefined;
             draft.endsAt = undefined;
             return advanceRemind(draft);
@@ -5301,16 +5548,22 @@ export class BotStateMachine {
         }
 
         if (state === 'ACTIVE_REMIND_LEAD') {
+          // PT/EN → las palabras que entiende el parser ("30 minutes before",
+          // "meia hora antes", "1 day before" / "um dia antes").
+          const lcL = lc
+            .replace(/\bminutes?\b/g, 'minutos').replace(/\bhours\b/g, 'horas').replace(/\bhour\b/g, 'hora').replace(/\bbefore\b|\bprior\b/g, 'antes')
+            .replace(/\bmeia\b|\bhalf an?\b|\bhalf\b/g, 'media').replace(/\b(um|one|a)\s+(dia|day)\b/g, 'un dia').replace(/\bdays\b/g, 'dias').replace(/\bday\b/g, 'dia')
+            .replace(/^(pronto|done|ok|okay)$/, 'listo');
           // "listo"/"default"/"lo que sea"/"da igual"... = sin preferencia → 30 min.
-          if (/^(listo|default|normal|lo que sea|da igual|cualquiera|no se|no s[eé]|vos decid[ií]s|cualquier cosa|est[aá]ndar|as[ií] est[aá] bien|vos eleg[ií]|no importa)$/.test(lc)) {
+          if (/^(listo|dale|ok|okey|okay|pronto|done|default|normal|lo normal|lo que sea|da igual|cualquiera|no se|no s[eé]|vos decid[ií]s|cualquier cosa|est[aá]ndar|as[ií] est[aá] bien|vos eleg[ií]|no importa)$/.test(lcL)) {
             draft.leadMinutes = 30;
             return advanceRemind(draft);
           }
           const opt: Record<string, number> = { '1': 60, '2': 120, '3': 180, '4': 1440 };
           let mins = opt[cleanText];
           if (!mins) {
-            if (/\bmedia\s+hora\b/.test(lc)) mins = 30;
-            else if (/\b(un|1)\s*d[ií]a\b/.test(lc)) mins = 1440;
+            if (/\bmedia\s+hora\b/.test(lcL)) mins = 30;
+            else if (/\b(un|1)\s*d[ií]a\b/.test(lcL)) mins = 1440;
             else {
               // Antes solo aceptaba dígitos ("2 horas") — "dos horas"/"tres minutos"
               // (números escritos, muy comunes al hablar) no matcheaban nada.
@@ -5321,9 +5574,9 @@ export class BotStateMachine {
               // del "dos" real, porque cualquier N+unidad suelto calificaba igual.
               // Sin "antes" en el mensaje (respuesta corta y directa, "2 horas"),
               // no hace falta exigirlo.
-              const hasAntes = /\bantes\b/.test(lc);
-              let h = lc.match(new RegExp(`${numWord}\\s*(h|hora|horas)${hasAntes ? '\\s+antes\\b' : '\\b'}`));
-              let mm = lc.match(new RegExp(`${numWord}\\s*(min|minuto|minutos)${hasAntes ? '\\s+antes\\b' : '\\b'}`));
+              const hasAntes = /\bantes\b/.test(lcL);
+              let h = lcL.match(new RegExp(`${numWord}\\s*(h|hora|horas)${hasAntes ? '\\s+antes\\b' : '\\b'}`));
+              let mm = lcL.match(new RegExp(`${numWord}\\s*(min|minuto|minutos)${hasAntes ? '\\s+antes\\b' : '\\b'}`));
               if (h) mins = Math.round(toNum(h[1]) * 60);
               else if (mm) mins = Math.round(toNum(mm[1]));
             }
@@ -5356,6 +5609,24 @@ export class BotStateMachine {
             };
           }
           if (draft.id) {
+            // Cita reservada con un doctor del catálogo: el horario lo maneja la
+            // reserva (agenda del doctor). Antes "editar → fecha y hora" movía solo
+            // el recordatorio: el turno viejo seguía ocupado y el doctor no se enteraba.
+            const linkedAppt = await AppointmentService.activeForReminder(draft.id);
+            if (linkedAppt) {
+              const cur = await prisma.medicationReminder.findUnique({ where: { id: draft.id }, select: { whenAt: true } });
+              const newWhen = draft.whenAt ? new Date(draft.whenAt) : null;
+              if (cur?.whenAt && newWhen && !isNaN(newWhen.getTime()) && Math.abs(newWhen.getTime() - cur.whenAt.getTime()) > 60_000) {
+                await updateState(reminderHome(draft.kind), { rdraft: null });
+                return {
+                  replyText: T(
+                    `🩺 Esa cita es una *reserva con un doctor*: el horario no se puede mover desde acá.\n\nPara cambiarlo, cancelala (*BORRAR* y su número) y reservá otro horario desde la opción *[6]*.`,
+                    `🩺 Essa consulta é uma *reserva com um médico*: o horário não pode ser mudado por aqui.\n\nPara mudar, cancele (*BORRAR* e o número) e agende outro horário pela opção *[6]*.`,
+                    `🩺 That appointment is a *booking with a doctor*: its time can't be moved from here.\n\nTo change it, cancel it (*DELETE* and its number) and book another slot from option *[6]*.`
+                  ),
+                };
+              }
+            }
             // Modo edición: se actualiza el registro existente, no se crea uno nuevo.
             await MedicationReminderService.updateFromDraft(draft.id, draft);
             await updateState(reminderHome(draft.kind), { rdraft: null });
@@ -6625,6 +6896,9 @@ export class BotStateMachine {
         !wantsView && !looksLikeInfoQ && (
         /\b(quiero|necesito|quisiera|pod[eé]s|puedes|me\s+gustar[ií]a)\b.{0,35}\b(record\w*|recu[eé]rd\w*|alarma|aviso|avis\w*|agend\w*|program\w*|arm[aá]r?\s+(una|un)?\s*(cita|turno))\b/.test(lc) ||
         /\bhacerme\s+recordar\b/.test(lc) ||
+        // PT / EN (sin IA no se entendían: "quero criar um lembrete", "remind me to…")
+        /\b(quero|preciso|gostaria|criar|crie|cria|fazer|fa[cç]a|me\s+lembr\w*|novo|nova)\b.{0,30}\b(lembrete|lembrar|alarme)\b/.test(lc) ||
+        /\b(remind\s+me|set\s+(up\s+)?(a\s+)?reminder|create\s+(a\s+)?reminder|new\s+reminder|add\s+(a\s+)?reminder|i\s+(want|need)\s+(a\s+)?reminder)\b/.test(lc) ||
         /\b(record\w*|recu[eé]rd\w*)\b.{0,45}\b(tom(ar|e|é|o)|pastilla|remedio|medic|c[aá]psula|dosis|inyecci|gotas?|jarabe|cada\s+\d|a\s+las?\s+\d|\d{1,2}[:h]\d)/.test(lc) ||
         /\b(pon(er|é|eme)|crear|cre[aá]|arm(ar|á|ame)|hacer|hac[eé]me|hagas?)\b.{0,25}\b(recordatorio|recordar|alarma|aviso)\b/.test(lc) ||
         /\b(tengo|sacar|saqu[eé]|agend\w*|reserv\w*|me\s+dieron|dan|me\s+agendaron|arm\w*|program\w*|anot\w*|registr\w*|pon\w*|crear|cre[aá])\b.{0,30}\b(cita|turno|consulta|hora\s+m[eé]dica)\b/.test(lc) ||
@@ -6864,7 +7138,7 @@ export class BotStateMachine {
       if (ai) return { replyText: T(`${ai}\n\n_Escribí *MENU* para comenzar tu registro._`, `${ai}\n\n_Escreva *MENU* para começar seu cadastro._`, `${ai}\n\n_Type *MENU* to start your registration._`) };
     }
     return {
-      replyText: T(`👋 Bienvenido a Bio-Pass. Escribe 'MENU' para comenzar.`, `👋 Bem-vindo ao Bio-Pass. Escreva 'MENU' para começar.`, `👋 Welcome to Bio-Pass. Type 'MENU' to get started.`),
+      replyText: T(`👋 Bienvenido a Bio-Pass. Escribí *MENU* para empezar.`, `👋 Bem-vindo ao Bio-Pass. Escreva 'MENU' para começar.`, `👋 Welcome to Bio-Pass. Type 'MENU' to get started.`),
     };
   }
 }

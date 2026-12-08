@@ -7,6 +7,8 @@ import makeWASocket, {
   proto,
   downloadMediaMessage,
   normalizeMessageContent,
+  isJidBroadcast,
+  isJidStatusBroadcast,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'fs';
@@ -314,6 +316,11 @@ export class BaileysClient {
         markOnlineOnConnect: true,
         syncFullHistory: false,
         shouldSyncHistoryMessage: () => false,
+        // El bot no usa los Estados (historias) de los contactos. Procesarlos
+        // terminaba en "Stream Errored (ack)" — WhatsApp rechazaba el acuse de
+        // un estado con foto/video y cortaba la conexión cada ~50 min (7-8/12).
+        // Ignorados, Baileys solo les manda el ack mínimo, sin descifrar.
+        shouldIgnoreJid: (jid: string) => isJidStatusBroadcast(jid) || !!isJidBroadcast(jid),
       });
 
       this.sock.ev.on('creds.update', saveCreds);
