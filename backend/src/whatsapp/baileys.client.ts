@@ -646,7 +646,12 @@ export class BaileysClient {
       (documentMessage?.fileSha256 as Uint8Array | undefined) ||
       (audioMessage?.fileSha256 as Uint8Array | undefined);
     const bodyNorm = body.trim().toLowerCase();
-    const contentSig = sha ? `${inKind}:${Buffer.from(sha).toString('base64')}` : `text:${bodyNorm}`;
+    // Texto: la firma lleva además la HORA DE ENVÍO original del mensaje. Una
+    // reentrega trae la misma hora; si el usuario vuelve a escribir lo mismo, la
+    // hora es otra. Sin esto, el 7/12 un "ACEITO" escrito 22 s después de "aceito"
+    // se descartó como duplicado y el registro quedó trabado en los Términos.
+    const sentTs = Number(msg.messageTimestamp) || 0;
+    const contentSig = sha ? `${inKind}:${Buffer.from(sha).toString('base64')}` : `text:${sentTs}:${bodyNorm}`;
     // Clave de dedup por contenido para ESTE arribo. Si es media, se recuerda para
     // poder BORRARLA si la descarga/descifrado falla (así el reenvío del usuario —o
     // la reentrega natural de WhatsApp— del MISMO archivo tiene otra oportunidad de

@@ -411,6 +411,9 @@ function isResetCmd(text: string): boolean {
 // ============================================================================
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
+/** Aceptación de los Términos (STEP1B_TERMS), sobre texto ya pasado por `norm()`. */
+const TERMS_ACCEPT_RE = /\b(acepto|aceito|i accept|accept|de acuerdo|si acepto|sim aceito|yes)\b/;
+
 /** Pasos "a mitad de camino": tienen datos parciales que se pierden si se reinicia sin avisar. */
 const MID_FLOW_STATES = new Set([
   'STEP1B_TERMS', 'STEP1C_LINK_NUM', 'STEP2_DOCUMENT', 'STEP2_CONFIRM_CI', 'STEP3_CONTACT',
@@ -1019,8 +1022,12 @@ export class BotStateMachine {
       };
     }
 
+    // "aceito"/"acepto" en el paso de Términos ES la respuesta del paso, no un
+    // "sí, seguir" al cartel de inactividad: antes se lo comía el cartel
+    // ("Beleza, vamos continuar") y los Términos quedaban sin aceptar.
+    const answersTermsStep = state === 'STEP1B_TERMS' && TERMS_ACCEPT_RE.test(norm(cleanText));
     if (isMidFlowState && awaitingTimeoutChoice) {
-      if (/^1$/.test(cleanText.trim()) || (isAffirmative(cleanText) && !isAck(cleanText))) {
+      if (!answersTermsStep && (/^1$/.test(cleanText.trim()) || (isAffirmative(cleanText) && !isAck(cleanText)))) {
         // "Seguir donde quedé" — persistido de una (no alcanza con mutar el
         // objeto en memoria: si no se guarda acá, el flag queda "true" en la
         // base y el PRÓXIMO mensaje real vuelve a caer en este mismo cartel).
@@ -1058,7 +1065,9 @@ export class BotStateMachine {
     if ((isResetCmd(cleanText) || forceRestartFromTimeout) && !heldAccount) {
       if (user.status === 'ACTIVE' || user.status === 'EXPIRED') {
         // Miembro activo: no se toca su ficha. Se lo deja en el menú.
-        await updateState('ACTIVE_MEMBER', {});
+        // `updateState` MEZCLA con los datos guardados → hay que bajar a mano el
+        // flag del cartel de inactividad, o sobrevive al reinicio.
+        await updateState('ACTIVE_MEMBER', { _timeoutPromptShown: false });
         // "menu"/"inicio"/"volver al inicio"/"opciones" YA significan "mostrame
         // el menú" — devolverles "escribí MENU" acá era un loop infinito: al
         // escribir "menu" de nuevo, esta misma rama volvía a matchear (menu
@@ -1078,7 +1087,9 @@ export class BotStateMachine {
           };
         }
       } else {
-        await updateState('STEP1_WELCOME', {});
+        // Sin bajar el flag, el cartel de inactividad seguía "abierto" tras
+        // REINICIAR y el siguiente "aceito" se tomaba como "sí, seguir".
+        await updateState('STEP1_WELCOME', { _timeoutPromptShown: false });
         return {
           replyText:
             `🔄 *Empezamos de nuevo · Ñepyrũ jey · Recomeçar · Start over.*\n\n` +
@@ -1375,7 +1386,7 @@ export class BotStateMachine {
     // STEP 1B: TERMS & CONDITIONS ACCEPTANCE (check obligatorio del PRD)
     if (state === 'STEP1B_TERMS') {
       const t = norm(cleanText);
-      const accepted = /\b(acepto|aceito|i accept|accept|de acuerdo|si acepto|sim aceito|yes)\b/.test(t) || t === '1';
+      const accepted = TERMS_ACCEPT_RE.test(t) || t === '1';
       if (!accepted) {
         const termsUrl = termsUrlFor(lang);
         return {
