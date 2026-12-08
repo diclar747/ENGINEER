@@ -59,7 +59,21 @@ const MAX_TREATMENT_DAYS = 1095;
  * → Date de fin del tratamiento, o null. Acepta cualquier número (dígitos o escrito).
  */
 export function parseTreatmentEnd(text: string, from: Date = new Date()): Date | null {
-  const t = (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const EN_NUM: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fourteen: '14', fifteen: '15', twenty: '20', thirty: '30' };
+  const t = (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    // EN / PT → vocabulario del regex ("for 7 days", "for a week", "por duas semanas").
+    .replace(/\bfor\s+(an?|one)\s+(day|week|month|year)\b/g, 'por 1 $2')
+    .replace(/\bfor\b/g, 'por')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|twenty|thirty)\b/g, (w) => EN_NUM[w] || w)
+    .replace(/\b(duas|dois)\b/g, 'dos')
+    .replace(/\b(uma|um)\b/g, 'una')
+    .replace(/\bdays?\b/g, 'dias')
+    .replace(/\bweeks?\b/g, 'semanas')
+    .replace(/\bmonths?\b/g, 'meses')
+    .replace(/\byears?\b/g, 'anos');
   const m = t.match(
     /\b(?:por|durante|during|x)\s+(un[ao]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|sesenta|noventa|\d{1,4})\s*(d[ií]as?|semanas?|mes(?:es)?|an[io]s?|años?)\b/
   );

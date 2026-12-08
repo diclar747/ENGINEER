@@ -54,6 +54,16 @@ describe('parseTreatmentEnd', () => {
   it('"por veinte días" (número escrito)', () => {
     expect(parseTreatmentEnd('por veinte días', from)!.getTime()).toBe(from.getTime() + 20 * 86400_000);
   });
+  it('EN "for 7 days" / "for a week" / "for two weeks"', () => {
+    expect(parseTreatmentEnd('ibuprofen every 8 hours for 7 days', from)!.getTime()).toBe(from.getTime() + 7 * 86400_000);
+    expect(parseTreatmentEnd('amoxicillin for a week', from)!.getTime()).toBe(from.getTime() + 7 * 86400_000);
+    expect(parseTreatmentEnd('take it for two weeks', from)!.getTime()).toBe(from.getTime() + 14 * 86400_000);
+  });
+  it('PT "por 5 dias" / "durante duas semanas" / "por um mês"', () => {
+    expect(parseTreatmentEnd('a cada 6 horas por 5 dias', from)!.getTime()).toBe(from.getTime() + 5 * 86400_000);
+    expect(parseTreatmentEnd('durante duas semanas', from)!.getTime()).toBe(from.getTime() + 14 * 86400_000);
+    expect(parseTreatmentEnd('por um mês', from)!.getTime()).toBe(from.getTime() + 30 * 86400_000);
+  });
   it('tope a 3 años ("por 10 años" → 1095 días)', () => {
     expect(parseTreatmentEnd('por 10 años', from)!.getTime()).toBe(from.getTime() + 1095 * 86400_000);
   });

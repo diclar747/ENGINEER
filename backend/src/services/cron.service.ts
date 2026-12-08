@@ -106,6 +106,11 @@ export class CronService {
         console.warn('[CRON] doctor reminder tick error:', e?.message);
         return 0;
       });
+      // Reservas con doctor impagas pasado el plazo → se liberan.
+      await AppointmentService.expireUnpaid().catch((e) => {
+        console.warn('[CRON] expire unpaid appointments error:', e?.message);
+        return 0;
+      });
     });
 
     // Seed default AI prompts once (editable afterwards in /admin → IA).

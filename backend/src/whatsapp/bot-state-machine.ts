@@ -45,7 +45,7 @@ import { IntentRouter, nowInParaguay, refineInterpretation, nameMatches } from '
 import { whatsappBot } from './baileys.client';
 import { config } from '../config';
 import { termsUrl as termsUrlFor } from '../legal/terms';
-import { T, runWithLang, setCurrentLang, currentLang, localeFor } from '../config/i18n';
+import { T, runWithLang, setCurrentLang, currentLang, localeFor, fmtDateFor } from '../config/i18n';
 import bcrypt from 'bcryptjs';
 
 export interface InboundMessage {
@@ -558,6 +558,23 @@ function parseContactLine(text: string): { name: string; phone: string | null; r
   }
   const name = t.replace(/^[,:;\-\s]+|[,:;\-\s]+$/g, '').replace(/[,;]\s*[,;]/g, ',').replace(/\s{2,}/g, ' ').trim() || 'Contacto de Emergencia';
   return { name, phone, relationship };
+}
+
+/**
+ * Teléfono de un contacto de emergencia en formato internacional cuando el titular
+ * es de Paraguay: "0981 123 456" → "595981123456" (así se guarda el del titular).
+ * Antes el de la opción [8] quedaba "0981…" y el del registro igual; para un
+ * extranjero que escanea el QR, o para mandarle WhatsApp, hace falta el +595.
+ * Solo toca el formato móvil local 09XXXXXXXX; el resto se deja como vino.
+ */
+export function normContactPhone(phone: string | null | undefined, ownerPhone?: string | null): string | null {
+  if (!phone) return phone ?? null;
+  const p = String(phone).replace(/[^\d+]/g, '');
+  const owner = String(ownerPhone || '').replace(/\D/g, '');
+  const ownerPy = !owner || owner.startsWith('595');
+  if (ownerPy && /^09\d{8}$/.test(p)) return '595' + p.slice(1);
+  if (/^\+\d{8,15}$/.test(p)) return p.slice(1);
+  return p;
 }
 
 /** Disparador global de recuperación de PIN. */
@@ -1915,7 +1932,7 @@ export class BotStateMachine {
         };
       }
       const contactName = parsedContact.name;
-      const contactPhone = parsedContact.phone;
+      const contactPhone = normContactPhone(parsedContact.phone, user.phoneNumber) as string;
       const relationship = parsedContact.relationship;
 
       // Save emergency contact to database
@@ -2676,7 +2693,25 @@ export class BotStateMachine {
             `_You can keep sending files and choose at the end. If it was by accident, type "it was a mistake"._`
         );
 
+      // Socio VENCIDO (dentro de los 20 días de gracia): sigue usando su menú, pero
+      // antes no se enteraba de nada al abrirlo. Banner arriba con la fecha y el
+      // plazo antes de que la cuenta quede en espera.
+      let expiredBanner = '';
+      if (user.status === 'EXPIRED') {
+        const sub = await prisma.subscription.findFirst({ where: { userId: user.id }, orderBy: { expiryDate: 'desc' } }).catch(() => null);
+        const exp = sub?.expiryDate ? new Date(sub.expiryDate) : null;
+        const hold = exp ? new Date(exp.getTime() + 20 * 86400_000) : null;
+        const ld = lang;
+        expiredBanner = tr(
+          `⚠️ *Tu Bio-Pass está vencido*${exp ? ` desde el ${fmtDateFor(exp, ld)}` : ''}. Escribí *RENOVAR* para pagar${hold ? ` — si no, el ${fmtDateFor(hold, ld)} queda en espera y se apaga tu QR de emergencia` : ''}.\n\n`,
+          `⚠️ *Ne Bio-Pass opáma.* Ehai *RENOVAR* rehepyme'ẽ hag̃ua.\n\n`,
+          `⚠️ *Seu Bio-Pass está vencido*${exp ? ` desde ${fmtDateFor(exp, ld)}` : ''}. Digite *RENOVAR* para pagar${hold ? ` — senão, em ${fmtDateFor(hold, ld)} fica em espera e seu QR de emergência é desativado` : ''}.\n\n`,
+          `⚠️ *Your Bio-Pass has expired*${exp ? ` (since ${fmtDateFor(exp, ld)})` : ''}. Type *RENEW* to pay${hold ? ` — otherwise on ${fmtDateFor(hold, ld)} it goes on hold and your emergency QR is turned off` : ''}.\n\n`
+        );
+      }
+
       const activeMenu = (): string =>
+        expiredBanner +
         tr(
           `👋 *Hola, ${user!.fullName || 'Titular Bio-Pass'}*\n\n` +
             `¿Qué querés hacer hoy?\n\n` +
@@ -3145,7 +3180,7 @@ export class BotStateMachine {
           case 'last':
             return T('🕒 ¿Cuándo tomaste la última vez? (ej: _"hace 1 hora"_, _"recién"_, _"a las 14:00"_)', '🕒 Quando você tomou pela última vez? (ex: _"há 1 hora"_, _"agora há pouco"_, _"às 14:00"_)', '🕒 When did you last take it? (e.g. _"1 hour ago"_, _"just now"_, _"at 14:00"_)');
           case 'dose':
-            return T('💊 ¿Qué cantidad por toma? (ej: _"1 comprimido"_, _"10 ml"_, _"1 cucharada"_)\n_Escribí *NADA* si no aplica._', '💊 Qual a quantidade por dose? (ex: _"1 comprimido"_, _"10 ml"_, _"1 colher"_)\n_Escreva *NADA* se não se aplica._', '💊 How much per dose? (e.g. _"1 tablet"_, _"10 ml"_, _"1 spoon"_)\n_Type *NADA* if it doesn\'t apply._');
+            return T('💊 ¿Qué cantidad por toma? (ej: _"1 comprimido"_, _"10 ml"_, _"1 cucharada"_)\n_Escribí *NADA* si no aplica._', '💊 Qual a quantidade por dose? (ex: _"1 comprimido"_, _"10 ml"_, _"1 colher"_)\n_Escreva *NADA* se não se aplica._', '💊 How much per dose? (e.g. _"1 tablet"_, _"10 ml"_, _"1 spoon"_)\n_Type *NONE* if it doesn\'t apply._');
           case 'when':
             return T('📅 ¿Qué día y hora es el turno? (ej: _"mañana 9:00"_, _"15/10 a las 14:30"_)', '📅 Que dia e hora é a consulta? (ex: _"amanhã 9:00"_, _"15/10 às 14:30"_)', '📅 What day and time is the appointment? (e.g. _"tomorrow 9:00"_, _"15/10 at 14:30"_)');
           case 'range':
@@ -3230,6 +3265,40 @@ export class BotStateMachine {
       // Solo citas que todavía no pasaron, de la más cercana a la más lejana.
       const listAppointments = () =>
         prisma.medicationReminder.findMany({ where: { userId: user!.id, kind: 'APPOINTMENT', whenAt: { gte: new Date() } }, orderBy: { whenAt: 'asc' }, select: reminderSelect });
+      // Reservas con doctor del catálogo que esperan el pago: todavía no tienen
+      // recordatorio espejo, así que antes NO aparecían en [6] ("No tenés citas") y
+      // el paciente no podía verlas ni liberarlas.
+      const pendingPayAppts = (): Promise<any[]> =>
+        prisma.appointment
+          .findMany({ where: { userId: user!.id, status: 'PENDING_PAYMENT', whenAt: { gt: new Date() } }, include: { doctor: true, paymentOrders: true }, orderBy: { whenAt: 'asc' } })
+          .catch(() => [] as any[]);
+      const pendingPayBlock = (pend: any[]): string => {
+        if (!pend.length) return '';
+        const lines = pend
+          .map((a) => {
+            const hasProof = (a.paymentOrders || []).some((o: any) => !!o.proofFile);
+            const when = AppointmentService.deadlineLabel(new Date(a.whenAt), lang);
+            const hold = hasProof
+              ? T('comprobante recibido, en revisión', 'comprovante recebido, em análise', 'receipt received, under review')
+              : T(`guardada hasta el ${AppointmentService.deadlineLabel(AppointmentService.payDeadline(a.createdAt, a.whenAt), lang)}`, `guardada até ${AppointmentService.deadlineLabel(AppointmentService.payDeadline(a.createdAt, a.whenAt), lang)}`, `held until ${AppointmentService.deadlineLabel(AppointmentService.payDeadline(a.createdAt, a.whenAt), lang)}`);
+            return `• 🩺 *${a.doctor?.fullName || ''}* — ${when}\n      ⏳ _${hold}_`;
+          })
+          .join('\n');
+        return T(
+          `⏳ *Reservas esperando el pago:*\n${lines}\n_Pagá con el link que te mandé o mandá el comprobante acá. Para liberarla escribí *CANCELAR RESERVA*._\n\n`,
+          `⏳ *Reservas aguardando pagamento:*\n${lines}\n_Pague com o link que te enviei ou mande o comprovante aqui. Para liberá-la escreva *CANCELAR RESERVA*._\n\n`,
+          `⏳ *Bookings waiting for payment:*\n${lines}\n_Pay with the link I sent you or send the receipt here. To release it, type *CANCEL BOOKING*._\n\n`
+        );
+      };
+      const isCancelBookingCmd = (t: string) =>
+        /^(cancelar|cancela|cancel[aá]|anular|anul[aá]|liberar|liber[aá])\s+(la\s+|mi\s+|a\s+|minha\s+)?reserva(s)?$|^cancel\s+(the\s+|my\s+)?(booking|reservation)s?$/.test(norm(t));
+      const cancelPendingBookings = async (): Promise<string> => {
+        const pend = await pendingPayAppts();
+        if (!pend.length) return T('No tenés reservas esperando el pago.', 'Você não tem reservas aguardando pagamento.', "You don't have any bookings waiting for payment.");
+        for (const a of pend) await AppointmentService.cancel(a.id, { silent: true }).catch(() => false);
+        const names = pend.map((a) => `• ${a.doctor?.fullName || ''} — ${fmtDateFor(new Date(a.whenAt), lang)}`).join('\n');
+        return T(`🗑️ Listo, liberé ${pend.length === 1 ? 'la reserva' : 'las reservas'}:\n${names}`, `🗑️ Pronto, liberei ${pend.length === 1 ? 'a reserva' : 'as reservas'}:\n${names}`, `🗑️ Done, I released ${pend.length === 1 ? 'the booking' : 'the bookings'}:\n${names}`);
+      };
       const medsMenuText = (rows: Awaited<ReturnType<typeof listMedReminders>>): string =>
         tr(
           `⏰ *Recordatorios de medicación*\n\n` +
@@ -3285,14 +3354,15 @@ export class BotStateMachine {
               : '') +
             `↩️ *DONE* to go back to the menu`
         );
-      const apptsMenuText = (rows: Awaited<ReturnType<typeof listAppointments>>): string =>
+      const apptsMenuText = (rows: Awaited<ReturnType<typeof listAppointments>>, pend: any[] = []): string =>
         tr(
           `🩺 *Citas y turnos médicos*\n\n` +
             `*[1]* 🩺 *Reservar con un doctor* — elegí la especialidad, mirá los *horarios libres* y sacá tu turno.\n` +
             `      _También podés escribir *DOCTOR* o la especialidad (ej: "necesito un cardiólogo")._\n\n` +
             (rows.length
               ? `*Tus citas pendientes:*\n${MedicationReminderService.format(rows)}\n\n`
-              : `_No tenés citas reservadas todavía._\n\n`) +
+              : pend.length ? '' : `_No tenés citas reservadas todavía._\n\n`) +
+            pendingPayBlock(pend) +
             `➕ *O agendá un turno tuyo* (solo recordatorio, sin reservar con nuestros doctores): escribime *con quién o de qué es, el día y la hora*:\n` +
             `• _"Cardiólogo el 20/10 a las 10:00"_\n` +
             `• _"Turno con la Dra. López mañana a las 3 de la tarde"_\n` +
@@ -3313,7 +3383,8 @@ export class BotStateMachine {
             `      _Você também pode digitar *DOCTOR* ou a especialidade (ex: "preciso de um cardiologista")._\n\n` +
             (rows.length
               ? `*Suas consultas pendentes:*\n${MedicationReminderService.format(rows)}\n\n`
-              : `_Você ainda não tem consultas agendadas._\n\n`) +
+              : pend.length ? '' : `_Você ainda não tem consultas agendadas._\n\n`) +
+            pendingPayBlock(pend) +
             `➕ *Ou anote uma consulta sua* (só lembrete, sem agendar com nossos médicos): me escreva *com quem ou do que é, o dia e a hora*:\n` +
             `• _"Cardiologista dia 20/10 às 10:00"_\n` +
             `• _"Consulta com a Dra. López amanhã às 3 da tarde"_\n` +
@@ -3331,7 +3402,8 @@ export class BotStateMachine {
             `      _You can also type *DOCTOR* or the specialty (e.g. "I need a cardiologist")._\n\n` +
             (rows.length
               ? `*Your upcoming appointments:*\n${MedicationReminderService.format(rows)}\n\n`
-              : `_You don't have any appointments booked yet._\n\n`) +
+              : pend.length ? '' : `_You don't have any appointments booked yet._\n\n`) +
+            pendingPayBlock(pend) +
             `➕ *Or add your own appointment* (reminder only, not booked with our doctors): text me *who or what it's for, the day and the time*:\n` +
             `• _"Cardiologist on 20/10 at 10:00"_\n` +
             `• _"Appointment with Dr. López tomorrow at 3 in the afternoon"_\n` +
@@ -4085,7 +4157,9 @@ export class BotStateMachine {
         const doctor: any = await prisma.doctor.findUnique({ where: { id: dd.doctorId } });
         const whenLabel = T(`${dayKeyLabel(dd.dateKey)} a las ${dd.hhmm}`, `${dayKeyLabel(dd.dateKey)} às ${dd.hhmm}`, `${dayKeyLabel(dd.dateKey)} at ${dd.hhmm}`);
         if (res.needsPayment && res.payText) {
-          return { replyText: T(`🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}.\n\n⚠️ *Queda confirmada cuando pagues la consulta:*\n\n${res.payText}`, `🩺 *Reserva criada* com *${doctor?.fullName}* para ${whenLabel}.\n\n⚠️ *Ela fica confirmada quando você pagar a consulta:*\n\n${res.payText}`, `🩺 *Booking created* with *${doctor?.fullName}* for ${whenLabel}.\n\n⚠️ *It will be confirmed once you pay for the consultation:*\n\n${res.payText}`) };
+          const dl = AppointmentService.deadlineLabel(AppointmentService.payDeadline(new Date(), whenAt));
+          const holdNote = T(`\n\n⌛ Te guardo el horario hasta el *${dl}*. Si no recibimos el pago, se libera.`, `\n\n⌛ Guardo o horário até *${dl}*. Se não recebermos o pagamento, ele é liberado.`, `\n\n⌛ I'll hold the slot until *${dl}*. If we don't receive the payment, it's released.`);
+          return { replyText: T(`🩺 *Reserva creada* con *${doctor?.fullName}* para el ${whenLabel}.\n\n⚠️ *Queda confirmada cuando pagues la consulta:*\n\n${res.payText}`, `🩺 *Reserva criada* com *${doctor?.fullName}* para ${whenLabel}.\n\n⚠️ *Ela fica confirmada quando você pagar a consulta:*\n\n${res.payText}`, `🩺 *Booking created* with *${doctor?.fullName}* for ${whenLabel}.\n\n⚠️ *It will be confirmed once you pay for the consultation:*\n\n${res.payText}`) + holdNote };
         }
         if (res.needsPayment) {
           // La cita quedó PENDIENTE de pago pero no se pudo armar el cobro: antes
@@ -5103,7 +5177,14 @@ export class BotStateMachine {
         const list = () => (apptMode ? listAppointments() : listMedReminders());
 
         let rows = await list();
-        const showList = (current = rows) => (apptMode ? apptsMenuText(current) : medsMenuText(current));
+        let pendPay = apptMode ? await pendingPayAppts() : [];
+        const showList = (current = rows) => (apptMode ? apptsMenuText(current, pendPay) : medsMenuText(current));
+
+        if (apptMode && isCancelBookingCmd(cleanText)) {
+          const out = await cancelPendingBookings();
+          pendPay = await pendingPayAppts();
+          return { replyText: out + '\n\n' + showList(await list()) };
+        }
 
         // Foto de la receta / indicación médica → OCR y arma los recordatorios
         // solo (nombre + horario, incluida frecuencia tipo "cada 8 horas").
@@ -5809,6 +5890,7 @@ export class BotStateMachine {
 
         // 2. Interpretar comando mediante NlpHandler (heurística + Niro AI)
         const parsed = await NlpHandler.parseIntentAsync(raw);
+        if (parsed.contactPhone) parsed.contactPhone = normContactPhone(parsed.contactPhone, user.phoneNumber) || parsed.contactPhone;
 
         // Contacto de emergencia
         if (parsed.intent === 'CHANGE_CONTACT') {
@@ -6436,6 +6518,7 @@ export class BotStateMachine {
         if (!phone && phoneMatch) {
           phone = phoneMatch[1].replace(/[^\d+]/g, '');
         }
+        if (phone) phone = normContactPhone(phone, user.phoneNumber) || phone;
 
         if (!relationship) {
           const relMatch = cleanText.match(
@@ -6992,6 +7075,12 @@ export class BotStateMachine {
       ) {
         return { replyText: await profileSummary() };
       }
+      // "cancelar reserva" desde el menú: libera las reservas que esperan el pago.
+      if (isCancelBookingCmd(cleanText)) {
+        const out = await cancelPendingBookings();
+        await updateState('ACTIVE_APPOINTMENTS', { rdraft: null });
+        return { replyText: out + '\n\n' + apptsMenuText(await listAppointments(), await pendingPayAppts()) };
+      }
       // [6] Citas y turnos médicos
       if (
         cleanText === '6' ||
@@ -7000,7 +7089,7 @@ export class BotStateMachine {
         /^(citas?|turnos?|citas? m[eé]dicas?|turnos? m[eé]dicos?|agenda)$/.test(norm(cleanText))
       ) {
         await updateState('ACTIVE_APPOINTMENTS', { rdraft: null });
-        return { replyText: apptsMenuText(await listAppointments()) };
+        return { replyText: apptsMenuText(await listAppointments(), await pendingPayAppts()) };
       }
       // [5] Recordatorios de medicación
       if (

@@ -346,6 +346,15 @@ export class PaymentService {
       where: { userId, status: 'PENDING', appointmentId: { not: null }, createdAt: { gte: new Date(Date.now() - 7 * 86400_000) } },
       orderBy: { createdAt: 'desc' },
     });
+    // Reserva liberada por falta de pago hace menos de 24 h: el aviso le dice "si ya
+    // pagaste, mandá el comprobante" → se cuelga de esa orden (al confirmarla, la
+    // reserva se reactiva si el horario sigue libre).
+    if (!order) {
+      order = await prisma.paymentOrder.findFirst({
+        where: { userId, status: 'EXPIRED', paidAt: null, appointmentId: { not: null }, updatedAt: { gte: new Date(Date.now() - 86400_000) } },
+        orderBy: { updatedAt: 'desc' },
+      });
+    }
     const forAppointment = !!order;
     const hasSub = order ? null : await PaymentService.currentSubscription(userId);
     if (!order && !hasSub) {

@@ -103,7 +103,9 @@ export class NlpHandler {
 
         const candidate = namePart
           .replace(
-            /\b(quiero|necesito|cambiar|cambi[aá]|cambio|modificar|actualizar|editar|nuevo|nueva|contacto|familiar|emergencia|emergencias|avisar|es|mi|su|el|la|que|se|llama|llamado|llamada|y|a|para|numero|número|telefono|teléfono|celular|whatsapp|de|tema|llamar|madre|mam[aá]|padre|pap[aá]|espos[ao]|herman[ao]|hij[ao]|t[ií][ao]|prim[ao]|pareja|novi[ao]|amig[ao]|vecin[ao])\b/gi,
+            // Límites de palabra con \p{L}: con \b (no-unicode) la "í" de "Lucía" cortaba
+            // la palabra y la "a" final se borraba como artículo → "Lucí".
+            /(?<!\p{L})(quiero|necesito|cambiar|cambi[aá]|cambio|modificar|actualizar|editar|nuevo|nueva|contacto|familiar|emergencia|emergencias|avisar|es|mi|su|el|la|que|se|llama|llamado|llamada|y|a|para|numero|número|telefono|teléfono|celular|whatsapp|de|tema|llamar|madre|mam[aá]|padre|pap[aá]|espos[ao]|herman[ao]|hij[ao]|t[ií][ao]|prim[ao]|pareja|novi[ao]|amig[ao]|vecin[ao])(?!\p{L})/giu,
             ' '
           )
           .replace(/[^\p{L}\s]/gu, ' ')

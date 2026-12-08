@@ -5,7 +5,7 @@ import { MedicationReminderService } from './medication-reminder.service';
 import { DoctorService, DoctorRow } from './doctor.service';
 import { PaymentService } from './payment.service';
 import { PushService } from './push.service';
-import { T } from '../config/i18n';
+import { T, pick, currentLang, fmtDateFor, fmtTimeFor, uiLang } from '../config/i18n';
 
 const TZ = () => config.timezone || 'America/Asuncion';
 
@@ -137,6 +137,9 @@ export class AppointmentService {
     const appt = (await prisma.appointment.findUnique({ where: { id: appointmentId }, include: { doctor: true } })) as any;
     if (!appt || appt.status === 'CANCELLED') return false;
     await prisma.appointment.update({ where: { id: appt.id }, data: { status: 'CANCELLED' } });
+    // La orden de pago de la consulta deja de estar pendiente: si no, un comprobante
+    // mandado después se colgaba de esta reserva ya cancelada (attachProof).
+    await prisma.paymentOrder.updateMany({ where: { appointmentId: appt.id, status: 'PENDING' }, data: { status: 'EXPIRED' } }).catch(() => {});
     if (appt.patientReminderId) {
       await prisma.medicationReminder.update({ where: { id: appt.patientReminderId }, data: { active: false } }).catch(() => {});
     }
@@ -257,8 +260,104 @@ export class AppointmentService {
     return sent;
   }
 
+  /**
+   * Hasta cuándo se guarda el horario de una reserva impaga: 24 h desde que se
+   * reservó, pero nunca más allá de 2 h antes de la consulta; como mínimo 30 min
+   * para pagar (y nunca después de la consulta misma).
+   */
+  static payDeadline(createdAt: Date, whenAt: Date): Date {
+    const c = new Date(createdAt).getTime();
+    const w = new Date(whenAt).getTime();
+    let d = Math.min(c + 24 * 3600_000, w - 2 * 3600_000);
+    d = Math.max(d, c + 30 * 60_000);
+    d = Math.min(d, w);
+    return new Date(d);
+  }
+
+  /** "08/12/2026 18:30" en el idioma dado (o el del mensaje en curso). */
+  static deadlineLabel(d: Date, lang: string = currentLang()): string {
+    return `${fmtDateFor(d, lang)} ${fmtTimeFor(d, lang)}`;
+  }
+
+  /**
+   * Cron: libera las reservas con doctor que siguen impagas pasado el plazo
+   * (payDeadline). Antes quedaban PENDING_PAYMENT para siempre y ese horario no
+   * se podía volver a reservar. Si el paciente ya mandó comprobante se respeta
+   * hasta la hora de la consulta (lo está revisando un admin). Avisa al paciente.
+   */
+  static async expireUnpaid(): Promise<number> {
+    const now = Date.now();
+    const appts = (await prisma.appointment.findMany({
+      where: { status: 'PENDING_PAYMENT' },
+      include: { doctor: true, paymentOrders: true, user: true },
+    })) as any[];
+    let n = 0;
+    for (const a of appts) {
+      const hasProof = (a.paymentOrders || []).some((o: any) => !!o.proofFile);
+      const deadline = hasProof ? new Date(a.whenAt) : this.payDeadline(a.createdAt, a.whenAt);
+      if (now < deadline.getTime()) continue;
+      if (!(await this.cancel(a.id, { silent: true }).catch(() => false))) continue;
+      n++;
+      const u = a.user;
+      const target = u?.whatsappJid || u?.phoneNumber || a.patientPhone;
+      if (!target || new Date(a.whenAt).getTime() < now) continue;
+      const lang = uiLang(u?.language);
+      const when = `${fmtDateFor(new Date(a.whenAt), lang)} ${fmtTimeFor(new Date(a.whenAt), lang)}`;
+      const dr = a.doctor?.fullName || '';
+      const text = pick(lang, {
+        es: `⌛ *Reserva liberada*\n\nTu reserva con *${dr}* para el ${when} se liberó porque no recibimos el pago a tiempo.\n\nSi todavía querés la consulta, reservá de nuevo desde el *MENU* (opción de doctores). Si ya pagaste, mandá el comprobante acá y lo revisamos.`,
+        pt: `⌛ *Reserva liberada*\n\nSua reserva com *${dr}* para ${when} foi liberada porque não recebemos o pagamento a tempo.\n\nSe ainda quiser a consulta, reserve de novo pelo *MENU* (opção de médicos). Se já pagou, envie o comprovante aqui e nós verificamos.`,
+        en: `⌛ *Booking released*\n\nYour booking with *${dr}* for ${when} was released because we didn't receive the payment in time.\n\nIf you still want the appointment, book again from the *MENU* (doctors option). If you already paid, send the receipt here and we'll check it.`,
+      });
+      await whatsappBot.sendMessage(target, text).catch(() => false);
+    }
+    if (n) console.log(`⌛ [CRON] ${n} reserva(s) impaga(s) liberada(s).`);
+    return n;
+  }
+
   /** Confirma el pago de una consulta: llamado desde handlePaymentSuccess. */
   static async onPaymentConfirmed(appointmentId: string): Promise<void> {
+    const pre = (await prisma.appointment.findUnique({ where: { id: appointmentId }, include: { doctor: true, user: true } })) as any;
+    if (pre?.status === 'CANCELLED') {
+      // El pago llegó DESPUÉS de que la reserva se liberó (o se canceló). Si el
+      // horario sigue libre y falta para la consulta, se reactiva; si no, se avisa
+      // al paciente y a cobranzas para reprogramar o devolver la plata.
+      const lang = uiLang(pre.user?.language);
+      const target = pre.user?.whatsappJid || pre.user?.phoneNumber || pre.patientPhone;
+      const dateKey = new Date(pre.whenAt).toLocaleDateString('en-CA', { timeZone: TZ() });
+      const hhmm = new Date(pre.whenAt).toLocaleTimeString('en-GB', { timeZone: TZ(), hour: '2-digit', minute: '2-digit', hour12: false });
+      const stillFree =
+        !!pre.doctor?.active &&
+        new Date(pre.whenAt).getTime() > Date.now() + 15 * 60_000 &&
+        (await DoctorService.freeSlots(pre.doctor, dateKey).catch(() => [] as string[])).includes(hhmm);
+      if (stillFree) {
+        await prisma.appointment.update({ where: { id: pre.id }, data: { status: 'PENDING_PAYMENT' } });
+        // sigue abajo: confirm() la pasa a BOOKED y avisa al doctor
+      } else {
+        const when = `${fmtDateFor(new Date(pre.whenAt), lang)} ${fmtTimeFor(new Date(pre.whenAt), lang)}`;
+        const dr = pre.doctor?.fullName || '';
+        if (target) {
+          await whatsappBot
+            .sendMessage(
+              target,
+              pick(lang, {
+                es: `✅ Recibimos tu pago de la consulta con *${dr}* (${when}), pero ese horario ya no está disponible.\n\nTe vamos a escribir para reprogramarla o devolverte el dinero. Si querés, escribí *SOPORTE*.`,
+                pt: `✅ Recebemos seu pagamento da consulta com *${dr}* (${when}), mas esse horário não está mais disponível.\n\nVamos te escrever para remarcar ou devolver o dinheiro. Se quiser, escreva *SUPORTE*.`,
+                en: `✅ We received your payment for the appointment with *${dr}* (${when}), but that time slot is no longer available.\n\nWe'll contact you to reschedule or refund it. You can also type *SUPPORT*.`,
+              })
+            )
+            .catch(() => false);
+        }
+        const { adminWhatsapp } = await PaymentService.getPaymentMethods().catch(() => ({ adminWhatsapp: [] as string[] }));
+        const note =
+          `⚠️ *Pago de consulta sobre reserva ya liberada*\n\n` +
+          `👤 ${pre.patientName} (${pre.patientPhone})\n🩺 ${dr}\n🕒 Era: ${fmtWhen(pre.whenAt)}\n` +
+          `💵 ${pre.cost ? DoctorService.formatMoney(pre.cost, pre.currency) : ''}\n\n` +
+          `El horario ya no está libre: coordiná con el paciente para reprogramar o devolver el pago.`;
+        for (const admin of adminWhatsapp || []) await whatsappBot.sendMessage(admin, note).catch(() => false);
+        return;
+      }
+    }
     await this.confirm(appointmentId);
     const appt = (await prisma.appointment.findUnique({ where: { id: appointmentId } })) as any;
     if (appt?.userId) {

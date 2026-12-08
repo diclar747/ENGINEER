@@ -177,7 +177,12 @@ export class VoiceToolsService {
           });
           if ('error' in res) return { error: res.error };
           return res.needsPayment
-            ? { ok: true, estado: 'esperando_pago', mensaje: 'Reserva creada. Queda confirmada al pagar la consulta.', pago: res.payText }
+            ? {
+                ok: true,
+                estado: 'esperando_pago',
+                mensaje: `Reserva creada. Queda confirmada al pagar la consulta. El horario se guarda hasta el ${AppointmentService.deadlineLabel(AppointmentService.payDeadline(new Date(), whenAt), 'es')}; si no se paga, se libera.`,
+                pago: res.payText,
+              }
             : { ok: true, estado: 'confirmada', mensaje: 'Turno confirmado. Ya se avisó al doctor.' };
         }
         case 'my_appointments': {
