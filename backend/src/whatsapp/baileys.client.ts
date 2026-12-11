@@ -62,6 +62,14 @@ export class BaileysClient {
   private slowRetryTimer: NodeJS.Timeout | null = null;
   private lastLogoutAt = 0;
   private sessionSince: number | null = null;
+  /** Ventana del último corte: desde cuándo estuvo caído (`from`) y cuándo volvió
+   *  (`to`). Lo que el usuario escribió en ese lapso WhatsApp lo entrega al
+   *  reconectar con timestamp "viejo"; NO es historial → se atiende igual. */
+  private offlineFrom: number | null = null;
+  private offlineTo: number | null = null;
+  /** control de los 428 ("Connection Terminated") seguidos. */
+  private last428At = 0;
+  private count428 = 0;
   /** IDs de mensajes ya atendidos — evita procesar dos veces el mismo (append + notify, replays al reconectar). */
   private seenMsgIds = new Set<string>();
   /** Nº de generación del socket. Los listeners de un socket viejo (fugado tras un
@@ -349,6 +357,13 @@ export class BaileysClient {
             `⚠️ [WHATSAPP BOT] close · status=${statusCode} · msg="${err?.message}" · data=${JSON.stringify(err?.data || err?.output?.payload || {})}`
           );
           this.logEvent({ dir: 'sys', kind: 'connection', preview: `Desconectado (${err?.message || 'close'} [${statusCode ?? '?'}])`, status: 'failed' });
+          const wasUpFor = this.sessionSince ? Date.now() - this.sessionSince : 0;
+          // Arranca (o continúa) la ventana de corte: si ya veníamos caídos de un
+          // reintento anterior, se conserva el inicio original.
+          if (this.offlineFrom === null || this.offlineTo !== null) {
+            this.offlineFrom = Date.now();
+            this.offlineTo = null;
+          }
           this.isConnected = false;
           this.isConnecting = false;
           this.sessionSince = null;
@@ -373,6 +388,9 @@ export class BaileysClient {
               );
               return;
             }
+            // Sesión nueva → lo que llegue después es el volcado de historial del pareo.
+            this.offlineFrom = null;
+            this.offlineTo = null;
             console.warn('⚠️ [WHATSAPP BOT] Logged out. Clearing session — re-pair from /bot-connect.');
             clearAuthDir(authDir);
             this.qrRaw = null;
@@ -394,21 +412,30 @@ export class BaileysClient {
             return;
           }
 
-          // 428 = WhatsApp rate-limited this number for too many linked-device attempts.
-          // Hammering it makes the throttle worse — back off hard and stop after a couple tries.
+          // 428 "Connection Terminated": WhatsApp corta el socket (pasa 1-2 veces por
+          // hora) y SIEMPRE vuelve al primer intento. Antes se trataba como
+          // "rate-limit" y se esperaba 5 MINUTOS → el bot quedaba sordo y lo escrito
+          // en ese lapso se perdía (11/12: "se trancó" tras cargar Clorofila). Ahora
+          // reconecta en segundos; solo si se repite seguido SIN llegar a
+          // estabilizarse (sesión < 60 s) frena progresivamente para no martillar.
           if (statusCode === 428) {
-            this.reconnectAttempts += 1;
-            if (this.reconnectAttempts >= 3) {
+            const now = Date.now();
+            const unstable = now - this.last428At < 10 * 60_000 && wasUpFor < 60_000;
+            this.count428 = unstable ? this.count428 + 1 : 1;
+            this.last428At = now;
+            if (this.count428 >= 6) {
               this.gaveUp = true;
+              this.count428 = 0;
               console.warn(
-                '⚠️ [WHATSAPP BOT] WhatsApp está limitando este número (428). ' +
-                  'Reintento solo en 30 min (o cerrá dispositivos vinculados viejos y POST /api/bot/reconnect).'
+                '⚠️ [WHATSAPP BOT] 428 repetido sin estabilizar — reintento en 10 min ' +
+                  '(o cerrá dispositivos vinculados viejos y POST /api/bot/reconnect).'
               );
-              this.scheduleSlowRetry(30 * 60_000);
+              this.scheduleSlowRetry(10 * 60_000);
               return;
             }
-            console.warn(`⚠️ [WHATSAPP BOT] Rate-limited (428). Retry ${this.reconnectAttempts}/3 in 5 min.`);
-            setTimeout(() => this.start(), 5 * 60_000);
+            const delay = [3_000, 3_000, 10_000, 30_000, 60_000][this.count428 - 1];
+            console.warn(`⚠️ [WHATSAPP BOT] Connection Terminated (428) ${this.count428}x — reconecto en ${delay / 1000}s.`);
+            setTimeout(() => this.start(), delay);
             return;
           }
 
@@ -439,6 +466,10 @@ export class BaileysClient {
           this.qrCodeDataUrl = null;
           this.qrRaw = null;
           this.sessionSince = Date.now();
+          if (this.offlineFrom !== null && this.offlineTo === null) {
+            this.offlineTo = Date.now();
+            console.log(`[WHATSAPP BOT] Estuve caído ${Math.round((this.offlineTo - this.offlineFrom) / 1000)}s — atiendo lo que escribieron en ese lapso.`);
+          }
           this.logEvent({ dir: 'sys', kind: 'connection', preview: `Conectado como ${(this.sock as any)?.user?.id?.split(':')[0] || '?'}`, status: 'delivered' });
         }
       });
@@ -483,7 +514,7 @@ export class BaileysClient {
 
           // Mensaje viejo (historial que llegó como notify): un mensaje EN VIVO tiene
           // timestamp de hace segundos, no de hace minutos.
-          if (ts && nowSec - ts > 90) {
+          if (ts && nowSec - ts > 90 && !this.sentWhileOffline(ts)) {
             console.log(`[WHATSAPP BOT] Ignoro mensaje viejo (${nowSec - ts}s) de ${msg.key.remoteJid} — historial.`);
             continue;
           }
@@ -1123,6 +1154,23 @@ export class BaileysClient {
       sessionSince: this.sessionSince,
       metrics: this.getMetrics(),
     };
+  }
+
+  /**
+   * ¿Este mensaje (ts en segundos) se mandó mientras el bot estaba desconectado?
+   * WhatsApp los entrega al reconectar con su hora original, así que el filtro de
+   * "mensaje viejo" los tiraba. Se aceptan si caen dentro del último corte (con
+   * margen) y llegan dentro de los 10 min de haber vuelto; cortes de más de 2 h no
+   * se recuperan (responder a algo de hace horas confunde más de lo que ayuda).
+   */
+  private sentWhileOffline(tsSec: number): boolean {
+    if (this.offlineFrom === null) return false;
+    const now = Date.now();
+    const to = this.offlineTo ?? now;
+    if (this.offlineTo !== null && now - this.offlineTo > 10 * 60_000) return false;
+    if (to - this.offlineFrom > 2 * 60 * 60_000) return false;
+    const t = tsSec * 1000;
+    return t >= this.offlineFrom - 30_000 && t <= to + 90_000;
   }
 
   /**
